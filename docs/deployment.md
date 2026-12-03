@@ -32,33 +32,51 @@ faut les redéclarer dans le bloc `previews` de `wrangler.jsonc`. Exemple actuel
 `ENVIRONMENT` vaut `production` en production et `preview` dans les previews
 (visible sur `/api/health`).
 
-## Mise en place (une seule fois)
+## Mise en place : intégration GitHub de Cloudflare (Workers Builds)
 
-### Depuis ton ordinateur
+C'est la méthode recommandée : Cloudflare construit et déploie le jeu à chaque push, sans token ni
+secret à gérer côté GitHub.
 
-1. Installer les dépendances : `pnpm install`.
-2. Se connecter à Cloudflare : `pnpm --filter server exec wrangler login` (ouvre le navigateur).
-3. Si ton compte n'a pas encore de sous-domaine `workers.dev`, le choisir dans le tableau de bord
-   Cloudflare (Workers & Pages).
-4. Premier déploiement : `pnpm deploy:production`. Le Worker `mockup-chess-game` est créé
-   automatiquement. Pour changer son nom, modifie `name` dans `apps/server/wrangler.jsonc` **avant**
-   le premier déploiement.
+1. Dans le tableau de bord Cloudflare : **Workers & Pages → Create → Import a repository**, puis
+   connecter GitHub et choisir le dépôt `mockup_chess_game`.
+2. Remplir la configuration :
 
-### Déploiement automatique depuis GitHub (optionnel)
+| Champ                                | Valeur                                                                               |
+| ------------------------------------ | ------------------------------------------------------------------------------------ |
+| Project name                         | `mockup-chess-game` (doit être identique à `name` dans `apps/server/wrangler.jsonc`) |
+| Production branch                    | `main`                                                                               |
+| Root directory                       | `/` (racine du dépôt : c'est là que se trouvent `pnpm-lock.yaml` et le workspace)    |
+| Build command                        | `pnpm build`                                                                         |
+| Deploy command                       | `pnpm --filter server exec wrangler deploy`                                          |
+| Builds for non-production branches   | activé                                                                               |
+| Non-production branch deploy command | `SKIP_CHECKS=1 SKIP_BUILD=1 scripts/deploy.sh preview`                               |
 
-Le workflow `.github/workflows/deploy.yml` déploie :
+3. Sauvegarder : le premier build se lance et crée le Worker.
 
-- la **production** à chaque push sur `main` ;
-- une **preview** à chaque push sur une autre branche ;
-- et **supprime la preview** quand la branche est supprimée.
+Chaque push sur `main` met à jour la production. Chaque push sur une autre branche crée ou met à jour
+la preview de cette branche : le script récupère le nom de la branche dans `WORKERS_CI_BRANCH`. Les
+vérifications (lint, types, tests) tournent déjà dans GitHub Actions (`.github/workflows/ci.yml`),
+d'où `SKIP_CHECKS=1`.
 
-Il ne fait rien tant que ces deux réglages n'existent pas dans le dépôt GitHub
-(Settings → Secrets and variables → Actions) :
+⚠️ À vérifier au premier build, car je n'ai pas pu tester sur un vrai compte :
 
-1. **Variable** `CLOUDFLARE_ACCOUNT_ID` : l'identifiant de ton compte (affiché par
-   `wrangler whoami` ou dans le tableau de bord Cloudflare).
-2. **Secret** `CLOUDFLARE_API_TOKEN` : un token créé dans Cloudflare (My Profile → API Tokens →
-   Create Token) avec le modèle **« Edit Cloudflare Workers »**, limité à ton compte.
+- que la variable `WORKERS_CI_BRANCH` est bien fournie (sinon, le script prend la branche git
+  courante) ;
+- que `wrangler preview` (open beta) fonctionne dans Workers Builds. Sinon, remettre la commande par
+  défaut `npx wrangler versions upload` avec `--config apps/server/wrangler.jsonc`, et ajouter
+  `"preview_urls": true` dans `wrangler.jsonc`. Ce sont alors les anciennes « Preview URLs », qui ne
+  marcheront plus une fois les Durable Objects ajoutés.
+
+Les previews ne sont pas supprimées automatiquement quand une branche est supprimée :
+`pnpm deploy:delete-preview nom-de-la-branche`.
+
+## Déployer depuis ton ordinateur (optionnel)
+
+Utile pour tester une preview sans pousser de code.
+
+1. `pnpm install`
+2. `pnpm --filter server exec wrangler login` (ouvre le navigateur)
+3. `pnpm deploy:preview` ou `pnpm deploy:production`
 
 ## Domaine personnalisé (plus tard)
 

@@ -131,8 +131,9 @@ Coordonnées : `x` de 0 à `largeur - 1` (colonnes), `y` de 0 à `hauteur - 1` (
   client, l'API et, plus tard, les Durable Objects.
 - **Production** : `wrangler deploy`. **Previews** : Worker Previews (`wrangler preview`, open beta),
   une par branche.
-- CI (GitHub Actions) : `ci.yml` (lint, types, tests, build) et `deploy.yml` (production sur `main`,
-  preview sur les autres branches, suppression de la preview avec la branche).
+- Déploiement continu par l'intégration GitHub de Cloudflare (Workers Builds) : production sur `main`,
+  preview sur les autres branches. GitHub Actions (`ci.yml`) ne fait que les vérifications (lint,
+  types, tests, build).
 - Détails et mise en place : `docs/deployment.md`.
 
 ## Feuille de route

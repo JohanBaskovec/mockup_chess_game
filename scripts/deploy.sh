@@ -6,9 +6,10 @@
 #   scripts/deploy.sh preview [name]         Create/update a Worker Preview (default name: current git branch)
 #   scripts/deploy.sh delete-preview [name]  Delete a Worker Preview (default name: current git branch)
 #
-# Authentication: run `pnpm --filter server exec wrangler login` once on your machine,
-# or set CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID (CI).
-# Set SKIP_CHECKS=1 to skip lint, typecheck and tests before deploying.
+# Authentication: run `pnpm --filter server exec wrangler login` once on your machine.
+# In Cloudflare Workers Builds, authentication is automatic and the branch name comes from
+# WORKERS_CI_BRANCH.
+# SKIP_CHECKS=1 skips lint, typecheck and tests; SKIP_BUILD=1 skips the client build.
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
@@ -23,7 +24,7 @@ sanitize() {
 }
 
 preview_name() {
-  local raw="${1:-$(git rev-parse --abbrev-ref HEAD)}"
+  local raw="${1:-${WORKERS_CI_BRANCH:-$(git rev-parse --abbrev-ref HEAD)}}"
   local name
   name="$(sanitize "$raw")"
   if [[ -z "$name" || "$name" == "head" ]]; then
@@ -38,6 +39,11 @@ checks() {
   pnpm lint
   pnpm typecheck
   pnpm test
+}
+
+build() {
+  if [[ "${SKIP_BUILD:-}" == "1" ]]; then return; fi
+  pnpm build
 }
 
 wrangler() {
@@ -57,13 +63,13 @@ name_arg="${1:-}"
 case "$target" in
   production)
     checks
-    pnpm build
+    build
     wrangler deploy --message "$(commit_message)"
     ;;
   preview)
     name="$(preview_name "$name_arg")"
     checks
-    pnpm build
+    build
     echo "Deploying preview '$name'"
     wrangler preview --name "$name" --message "$(commit_message)"
     ;;
