@@ -1,4 +1,4 @@
-import type { Item, UnitClass, Weapon } from "@game/content";
+import type { Effect, Item, UnitClass, Weapon } from "@game/content";
 import {
   cellsBetween,
   distance,
@@ -11,6 +11,7 @@ import {
 } from "./geometry";
 import type {
   AttackOption,
+  CardKind,
   GameState,
   GroundItem,
   Hit,
@@ -18,6 +19,7 @@ import type {
   PlayerId,
   Pos,
   Unit,
+  UnitActivity,
 } from "./types";
 
 /** Lookup tables of what occupies each cell. Build once per query batch. */
@@ -90,10 +92,108 @@ export function weaponOf(state: GameState, unit: Unit): Weapon {
   return unarmed;
 }
 
+/** Effects currently granted by the unit's ability (passive, or active and in use). */
+export function effectsOf(state: GameState, unit: Unit): Effect[] {
+  const ability = getClass(state, unit.classId).ability;
+  if (ability.kind === "passive" || unit.abilityActive) return ability.effects;
+  return [];
+}
+
+/** Sum of the `amount` of the unit's current effects of a kind. */
+export function effectAmount(
+  state: GameState,
+  unit: Unit,
+  kind: Exclude<Effect["kind"], "allyDamageAura">,
+): number {
+  let total = 0;
+  for (const e of effectsOf(state, unit)) if (e.kind === kind) total += e.amount;
+  return total;
+}
+
+/** Armor plus defense granted by abilities. */
 export function defenseOf(state: GameState, unit: Unit): number {
-  if (!unit.itemId) return 0;
-  const item = getItem(state, unit.itemId);
-  return item.kind === "armor" ? item.defense : 0;
+  let defense = effectAmount(state, unit, "defense");
+  if (unit.itemId) {
+    const item = getItem(state, unit.itemId);
+    if (item.kind === "armor") defense += item.defense;
+  }
+  return defense;
+}
+
+/** Maximum attack range, including ability bonuses (which do not apply to the unarmed attack). */
+export function maxRangeOf(state: GameState, unit: Unit): number {
+  const weapon = weaponOf(state, unit);
+  const bonus =
+    weapon.id === state.ruleset.rules.unarmedWeaponId ? 0 : effectAmount(state, unit, "range");
+  return weapon.attack.maxRange + bonus;
+}
+
+/** Extra damage the unit deals with its next attack, from abilities (its own and allies'). */
+export function attackBonusOf(state: GameState, unit: Unit): number {
+  let bonus = 0;
+  if (activityOf(state, unit).moves > 0) bonus += effectAmount(state, unit, "damageAfterMove");
+  for (const ally of state.units) {
+    if (ally.owner !== unit.owner || ally.id === unit.id) continue;
+    for (const e of effectsOf(state, ally)) {
+      if (e.kind === "allyDamageAura" && distance(ally.pos, unit.pos) <= e.radius) {
+        bonus += e.amount;
+      }
+    }
+  }
+  return bonus;
+}
+
+// --- Turn and action points ----------------------------------------------------------------
+
+const IDLE: UnitActivity = { moves: 0, attacked: false, usedAbility: false };
+
+/** What the unit has done during the current turn (nothing if it is not its owner's turn). */
+export function activityOf(state: GameState, unit: Unit): UnitActivity {
+  if (state.turn.player !== unit.owner) return IDLE;
+  return state.turn.activity[unit.id] ?? IDLE;
+}
+
+/** Moves allowed per turn for this unit. */
+export function movesAllowed(state: GameState, unit: Unit): number {
+  return 1 + effectAmount(state, unit, "extraMoves");
+}
+
+/** Action points at the start of a turn. */
+export function actionPointsForTurn(state: GameState, turnNumber: number): number {
+  const { rules } = state.ruleset;
+  return turnNumber === 1 ? rules.firstTurnActionPoints : rules.actionPointsPerTurn;
+}
+
+/** True when it is the unit's owner's turn, in the play phase, with at least `cost` points. */
+function canSpend(state: GameState, unit: Unit, cost: number): boolean {
+  return (
+    state.phase === "play" && state.turn.player === unit.owner && state.turn.actionPoints >= cost
+  );
+}
+
+/**
+ * Whether the unit may move now (ignoring where to). A unit moves up to `movesAllowed` times
+ * per turn, and not after attacking or using its ability.
+ */
+export function canMove(state: GameState, unit: Unit): boolean {
+  const a = activityOf(state, unit);
+  return (
+    canSpend(state, unit, 1) && !a.attacked && !a.usedAbility && a.moves < movesAllowed(state, unit)
+  );
+}
+
+/** Whether the unit may attack now (ignoring targets): once per turn, not after its ability. */
+export function canAttack(state: GameState, unit: Unit): boolean {
+  const a = activityOf(state, unit);
+  return canSpend(state, unit, 1) && !a.attacked && !a.usedAbility;
+}
+
+/** Whether the unit may use its active ability now. */
+export function canUseAbility(state: GameState, unit: Unit): boolean {
+  const ability = getClass(state, unit.classId).ability;
+  if (ability.kind !== "active") return false;
+  const a = activityOf(state, unit);
+  return canSpend(state, unit, ability.apCost) && !a.attacked && !a.usedAbility;
 }
 
 /** Cells the unit can move to, according to its class. */
@@ -129,11 +229,13 @@ export function getMoveTargets(state: GameState, unit: Unit, index = buildIndex(
   return targets;
 }
 
+/** Base damage at a distance. Beyond the last step (range bonuses), the last amount applies. */
 export function damageAtDistance(weapon: Weapon, dist: number): number {
-  for (const step of weapon.attack.damage) {
+  const steps = weapon.attack.damage;
+  for (const step of steps) {
     if (dist <= step.maxDistance) return step.amount;
   }
-  return 0;
+  return steps[steps.length - 1]?.amount ?? 0;
 }
 
 export function hasLineOfSight(
@@ -167,6 +269,8 @@ export function getAttackOptions(
 ): AttackOption[] {
   const weapon = weaponOf(state, unit);
   const { attack } = weapon;
+  const maxRange = maxRangeOf(state, unit);
+  const bonus = attackBonusOf(state, unit);
   const options: AttackOption[] = [];
 
   const candidates: Pos[] = [];
@@ -175,10 +279,12 @@ export function getAttackOptions(
 
   for (const target of candidates) {
     const dist = distance(unit.pos, target);
-    if (dist < attack.minRange || dist > attack.maxRange) continue;
+    if (dist < attack.minRange || dist > maxRange) continue;
     if (attack.targeting === "straight" && !isStraightLine(unit.pos, target)) continue;
     if (!hasLineOfSight(state, unit.pos, target, index)) continue;
-    const hits = computeHits(state, unit, target, damageAtDistance(weapon, dist), index);
+    const base = damageAtDistance(weapon, dist);
+    const raw = base > 0 ? base + bonus : 0;
+    const hits = computeHits(state, unit, target, raw, index);
     if (hits.length > 0) options.push({ target, hits });
   }
   return options;
@@ -200,6 +306,7 @@ function computeHits(
       cells.push({ x: target.x - px * k, y: target.y - py * k });
     }
   }
+  const obstacleBonus = raw > 0 ? effectAmount(state, attacker, "obstacleDamage") : 0;
   const hits: Hit[] = [];
   for (const c of cells) {
     const u = unitAt(index, c);
@@ -210,14 +317,14 @@ function computeHits(
       continue;
     }
     const o = obstacleAt(index, c);
-    if (o) hits.push({ kind: "obstacle", id: o.id, pos: c, damage: raw });
+    if (o) hits.push({ kind: "obstacle", id: o.id, pos: c, damage: raw + obstacleBonus });
   }
   return hits;
 }
 
-/** True when the unit carries a consumable that it can use now. */
+/** True when the unit carries a consumable that it can use now (its owner's turn, 1 point). */
 export function canUseItem(state: GameState, unit: Unit): boolean {
-  if (!unit.itemId) return false;
+  if (!unit.itemId || !canSpend(state, unit, 1)) return false;
   const item = getItem(state, unit.itemId);
   return item.kind === "consumable" && unit.hp < getClass(state, unit.classId).maxHp;
 }
@@ -226,7 +333,7 @@ export function canUseItem(state: GameState, unit: Unit): boolean {
 export function currentDrafter(state: GameState): PlayerId | null {
   if (state.phase !== "draft") return null;
   const k = state.draft.picksMade;
-  if (k >= state.ruleset.draft.cardsPerPlayer * 2) return null;
+  if (k >= picksPerPlayer(state) * 2) return null;
   if (state.ruleset.draft.pickOrder === "alternate") return (k % 2) as PlayerId;
   const round = Math.floor(k / 2);
   const first = (k % 2) as PlayerId;
@@ -248,11 +355,30 @@ export function playerToAct(state: GameState): PlayerId | null {
   }
 }
 
+/** Total cards each player picks during the draft. */
+export function picksPerPlayer(state: GameState): number {
+  const { draft } = state.ruleset;
+  return draft.classCardsPerPlayer + draft.itemCardsPerPlayer;
+}
+
+/** Cards of a kind the player may still pick. */
+export function picksLeft(state: GameState, player: PlayerId, kind: CardKind): number {
+  const { draft } = state.ruleset;
+  const hand = state.draft.hands[player];
+  return kind === "class"
+    ? draft.classCardsPerPlayer - hand.classes.length
+    : draft.itemCardsPerPlayer - hand.items.length;
+}
+
+function countIds(ids: string[]): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const id of ids) out[id] = (out[id] ?? 0) + 1;
+  return out;
+}
+
 /** Drafted class cards not yet given to a troop. */
-export function remainingCards(state: GameState, player: PlayerId): Record<string, number> {
-  const remaining: Record<string, number> = {};
-  for (const classId of state.draft.hands[player])
-    remaining[classId] = (remaining[classId] ?? 0) + 1;
+export function remainingClassCards(state: GameState, player: PlayerId): Record<string, number> {
+  const remaining = countIds(state.draft.hands[player].classes);
   for (const u of state.units) {
     const count = remaining[u.classId];
     if (u.owner === player && count !== undefined) remaining[u.classId] = count - 1;
@@ -260,8 +386,24 @@ export function remainingCards(state: GameState, player: PlayerId): Record<strin
   return remaining;
 }
 
+/** Drafted item cards not yet given to a unit. */
+export function remainingItemCards(state: GameState, player: PlayerId): Record<string, number> {
+  const remaining = countIds(state.draft.hands[player].items);
+  for (const u of state.units) {
+    const count = u.itemId === null ? undefined : remaining[u.itemId];
+    if (u.owner === player && u.itemId !== null && count !== undefined) {
+      remaining[u.itemId] = count - 1;
+    }
+  }
+  return remaining;
+}
+
 export function canTakeClass(state: GameState, unit: Unit): boolean {
   return !unit.isLeader || state.ruleset.rules.leaderCanTakeClass;
+}
+
+export function canTakeItem(state: GameState, unit: Unit): boolean {
+  return !unit.isLeader || state.ruleset.rules.leaderCanTakeItem;
 }
 
 export function enemyLeaderStart(state: GameState, player: PlayerId): Pos {

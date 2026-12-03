@@ -26,6 +26,45 @@ export const MovementRuleSchema = z.discriminatedUnion("kind", [
   }),
 ]);
 
+/**
+ * A modifier granted by an ability. Passive abilities apply their effects all the time;
+ * active abilities apply them from their use until the start of the owner's next turn.
+ */
+export const EffectSchema = z.discriminatedUnion("kind", [
+  /** Reduces damage taken, like armor (stacks with it). */
+  z.object({ kind: z.literal("defense"), amount: z.number().int().min(1) }),
+  /** Increases the maximum range of carried weapons (not of the unarmed attack). */
+  z.object({ kind: z.literal("range"), amount: z.number().int().min(1) }),
+  /** Additional moves allowed per turn. */
+  z.object({ kind: z.literal("extraMoves"), amount: z.number().int().min(1) }),
+  /** Additional damage dealt to obstacles. */
+  z.object({ kind: z.literal("obstacleDamage"), amount: z.number().int().min(1) }),
+  /** Additional damage when the unit has moved earlier in the same turn. */
+  z.object({ kind: z.literal("damageAfterMove"), amount: z.number().int().min(1) }),
+  /** Allied units within `radius` (not the unit itself) deal `amount` more damage. */
+  z.object({
+    kind: z.literal("allyDamageAura"),
+    radius: z.number().int().min(1),
+    amount: z.number().int().min(1),
+  }),
+]);
+
+const AbilityBase = { name: z.string().min(1), description: z.string() };
+
+export const AbilitySchema = z.discriminatedUnion("kind", [
+  z.object({ ...AbilityBase, kind: z.literal("passive"), effects: z.array(EffectSchema).min(1) }),
+  /**
+   * Used with a `useAbility` action, for `apCost` action points. The unit cannot act any more
+   * this turn; the effects last until the start of its owner's next turn.
+   */
+  z.object({
+    ...AbilityBase,
+    kind: z.literal("active"),
+    apCost: z.number().int().min(1),
+    effects: z.array(EffectSchema).min(1),
+  }),
+]);
+
 export const UnitClassSchema = z.object({
   id: IdSchema,
   name: z.string().min(1),
@@ -33,6 +72,7 @@ export const UnitClassSchema = z.object({
   description: z.string(),
   maxHp: z.number().int().min(1),
   movement: z.array(MovementRuleSchema).min(1),
+  ability: AbilitySchema,
 });
 
 /** Damage dealt up to (and including) `maxDistance`. Steps are sorted by `maxDistance`. */
@@ -114,11 +154,17 @@ export const RulesetSchema = z.object({
     items: z.array(z.object({ itemId: z.string(), count: CountSchema })),
   }),
   draft: z.object({
-    cardsPerPlayer: z.number().int().min(0),
+    /** Class cards each player must pick. */
+    classCardsPerPlayer: z.number().int().min(0),
+    /** Item (weapon) cards each player must pick. */
+    itemCardsPerPlayer: z.number().int().min(0),
     /** `snake`: P1, P2, P2, P1, P1, P2… `alternate`: P1, P2, P1, P2… */
     pickOrder: z.enum(["snake", "alternate"]),
-    /** Number of copies of each class card in the shared pool. */
-    pool: z.record(z.string(), CountSchema),
+    /** Number of copies of each card in the shared pool. */
+    pool: z.object({
+      classes: z.record(z.string(), CountSchema),
+      items: z.record(z.string(), CountSchema),
+    }),
   }),
   rules: z.object({
     defaultClassId: z.string(),
@@ -126,11 +172,17 @@ export const RulesetSchema = z.object({
     /** Weapon used by units that carry no weapon. */
     unarmedWeaponId: z.string(),
     leaderCanTakeClass: z.boolean(),
+    /** Whether the leader can be given a drafted item card. */
+    leaderCanTakeItem: z.boolean(),
+    /** Action points per turn. Moving, attacking and using an item cost 1. */
+    actionPointsPerTurn: z.number().int().min(1),
+    /** Action points of the very first turn of the game (compensates the first-move advantage). */
+    firstTurnActionPoints: z.number().int().min(1),
     friendlyFire: z.boolean(),
     unitsBlockLineOfSight: z.boolean(),
     /** Minimum damage after armor, when the raw damage is above 0. */
     minDamage: z.number().int().min(0),
-    /** End the turn automatically after a move when the unit has nothing left to do. */
+    /** End the turn automatically when no action is possible with the action points left. */
     autoEndTurn: z.boolean(),
     /** Draw when this turn number is exceeded. null = no limit. */
     maxTurns: z.number().int().min(1).nullable(),
@@ -140,6 +192,8 @@ export const RulesetSchema = z.object({
 export type Vec = z.infer<typeof VecSchema>;
 export type Directions = z.infer<typeof DirectionsSchema>;
 export type MovementRule = z.infer<typeof MovementRuleSchema>;
+export type Effect = z.infer<typeof EffectSchema>;
+export type Ability = z.infer<typeof AbilitySchema>;
 export type UnitClass = z.infer<typeof UnitClassSchema>;
 export type DamageStep = z.infer<typeof DamageStepSchema>;
 export type Attack = z.infer<typeof AttackSchema>;

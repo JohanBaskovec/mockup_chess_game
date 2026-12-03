@@ -1,7 +1,12 @@
 import { otherPlayer, samePos } from "./geometry";
 import {
+  actionPointsForTurn,
   buildIndex,
+  canAttack,
+  canMove,
   canTakeClass,
+  canTakeItem,
+  canUseAbility,
   canUseItem,
   currentDrafter,
   enemyLeaderStart,
@@ -10,7 +15,9 @@ import {
   getItem,
   getMoveTargets,
   getUnit,
-  remainingCards,
+  picksLeft,
+  remainingClassCards,
+  remainingItemCards,
 } from "./queries";
 import {
   type Action,
@@ -19,6 +26,7 @@ import {
   IllegalActionError,
   type PlayerId,
   type Unit,
+  type UnitActivity,
   type WinReason,
 } from "./types";
 
@@ -44,6 +52,9 @@ export function applyActionWithEvents(state: GameState, action: Action): ActionR
     case "assignClass":
       assignClass(next, action);
       break;
+    case "assignItem":
+      assignItem(next, action);
+      break;
     case "confirmCustomization":
       confirmCustomization(next, action.player, events);
       break;
@@ -55,6 +66,9 @@ export function applyActionWithEvents(state: GameState, action: Action): ActionR
       break;
     case "useItem":
       useItem(next, action, events);
+      break;
+    case "useAbility":
+      useAbility(next, action, events);
       break;
     case "endTurn":
       endTurnAction(next, action.player, events);
@@ -84,19 +98,25 @@ export function tryApplyAction(
 }
 
 /** Copies the parts of the state that actions mutate. Static data stays shared. */
-function cloneState(s: GameState): GameState {
+export function cloneState(s: GameState): GameState {
+  const activity: Record<string, UnitActivity> = {};
+  for (const [id, a] of Object.entries(s.turn.activity)) activity[id] = { ...a };
+  const [h0, h1] = s.draft.hands;
   return {
     ...s,
     units: s.units.map((u) => ({ ...u, pos: { ...u.pos } })),
     obstacles: s.obstacles.map((o) => ({ ...o })),
     groundItems: [...s.groundItems],
     draft: {
-      pool: { ...s.draft.pool },
-      hands: [[...s.draft.hands[0]], [...s.draft.hands[1]]],
+      pool: { classes: { ...s.draft.pool.classes }, items: { ...s.draft.pool.items } },
+      hands: [
+        { classes: [...h0.classes], items: [...h0.items] },
+        { classes: [...h1.classes], items: [...h1.items] },
+      ],
       picksMade: s.draft.picksMade,
     },
     customizationReady: [...s.customizationReady],
-    turn: { ...s.turn },
+    turn: { ...s.turn, activity },
   };
 }
 
@@ -114,9 +134,12 @@ function setPhase(s: GameState, phase: GameState["phase"], events: GameEvent[]) 
 function draftPick(s: GameState, a: Extract<Action, { type: "draftPick" }>, events: GameEvent[]) {
   if (s.phase !== "draft") fail("Not in the draft phase");
   if (currentDrafter(s) !== a.player) fail("Not your pick");
-  if ((s.draft.pool[a.classId] ?? 0) <= 0) fail(`No "${a.classId}" card left in the pool`);
-  s.draft.pool[a.classId] = (s.draft.pool[a.classId] ?? 0) - 1;
-  s.draft.hands[a.player].push(a.classId);
+  if (picksLeft(s, a.player, a.kind) <= 0) fail(`No ${a.kind} card left to pick`);
+  const pool = a.kind === "class" ? s.draft.pool.classes : s.draft.pool.items;
+  if ((pool[a.id] ?? 0) <= 0) fail(`No "${a.id}" card left in the pool`);
+  pool[a.id] = (pool[a.id] ?? 0) - 1;
+  const hand = s.draft.hands[a.player];
+  (a.kind === "class" ? hand.classes : hand.items).push(a.id);
   s.draft.picksMade += 1;
   if (currentDrafter(s) === null) setPhase(s, "customization", events);
 }
@@ -138,12 +161,27 @@ function assignClass(s: GameState, a: Extract<Action, { type: "assignClass" }>) 
   if (
     a.classId !== null &&
     classId !== unit.classId &&
-    (remainingCards(s, a.player)[classId] ?? 0) <= 0
+    (remainingClassCards(s, a.player)[classId] ?? 0) <= 0
   ) {
     fail(`No "${classId}" card left to assign`);
   }
   unit.classId = classId;
   unit.hp = getClass(s, classId).maxHp;
+  s.customizationReady[a.player] = false;
+}
+
+function assignItem(s: GameState, a: Extract<Action, { type: "assignItem" }>) {
+  if (s.phase !== "customization") fail("Not in the customization phase");
+  const unit = ownUnit(s, a.player, a.unitId);
+  if (!canTakeItem(s, unit)) fail("This unit cannot take an item card");
+  if (
+    a.itemId !== null &&
+    a.itemId !== unit.itemId &&
+    (remainingItemCards(s, a.player)[a.itemId] ?? 0) <= 0
+  ) {
+    fail(`No "${a.itemId}" card left to assign`);
+  }
+  unit.itemId = a.itemId;
   s.customizationReady[a.player] = false;
 }
 
@@ -155,39 +193,36 @@ function confirmCustomization(s: GameState, player: PlayerId, events: GameEvent[
 
 // --- Play ----------------------------------------------------------------------------------
 
-/** Checks it is `player`'s turn and that `unitId` may act now. */
+/** Checks it is `player`'s turn and returns their unit. */
 function actingUnit(s: GameState, player: PlayerId, unitId: string): Unit {
   if (s.phase !== "play") fail("Not in the play phase");
   if (s.turn.player !== player) fail("Not your turn");
-  const unit = ownUnit(s, player, unitId);
-  if (s.turn.activeUnitId !== null && s.turn.activeUnitId !== unitId) {
-    fail("Another unit already acted this turn");
-  }
-  return unit;
+  return ownUnit(s, player, unitId);
+}
+
+/** Records what a unit did and spends action points. */
+function spend(s: GameState, unit: Unit, cost: number, change: Partial<UnitActivity>) {
+  const current = s.turn.activity[unit.id] ?? { moves: 0, attacked: false, usedAbility: false };
+  s.turn.activity[unit.id] = { ...current, ...change };
+  s.turn.actionPoints -= cost;
 }
 
 function move(s: GameState, a: Extract<Action, { type: "move" }>, events: GameEvent[]) {
   const unit = actingUnit(s, a.player, a.unitId);
-  if (s.turn.activeUnitId !== null) fail("This unit already moved");
+  if (!canMove(s, unit)) fail("This unit cannot move any more this turn");
   if (!getMoveTargets(s, unit).some((p) => samePos(p, a.to))) fail("Illegal move");
 
   const from = unit.pos;
   unit.pos = { ...a.to };
   events.push({ type: "moved", unitId: unit.id, from, to: unit.pos });
   pickUp(s, unit, events);
-  s.turn.activeUnitId = unit.id;
+  spend(s, unit, 1, { moves: (s.turn.activity[unit.id]?.moves ?? 0) + 1 });
 
   if (unit.isLeader && samePos(unit.pos, enemyLeaderStart(s, unit.owner))) {
     endGame(s, unit.owner, "leaderReachedEnemyStart", events);
     return;
   }
-  if (
-    s.ruleset.rules.autoEndTurn &&
-    getAttackOptions(s, unit).length === 0 &&
-    !canUseItem(s, unit)
-  ) {
-    endTurn(s, events);
-  }
+  afterAction(s, events);
 }
 
 /** Picks up the top item of the unit's cell. A carried item is swapped and left on the cell. */
@@ -225,8 +260,10 @@ function heal(s: GameState, unit: Unit, amount: number, events: GameEvent[]) {
 
 function attack(s: GameState, a: Extract<Action, { type: "attack" }>, events: GameEvent[]) {
   const unit = actingUnit(s, a.player, a.unitId);
+  if (!canAttack(s, unit)) fail("This unit cannot attack any more this turn");
   const option = getAttackOptions(s, unit).find((o) => samePos(o.target, a.target));
   if (!option) fail("Illegal attack target");
+  spend(s, unit, 1, { attacked: true });
   events.push({ type: "attacked", unitId: unit.id, target: { ...a.target }, hits: option.hits });
 
   for (const hit of option.hits) {
@@ -262,7 +299,7 @@ function attack(s: GameState, a: Extract<Action, { type: "attack" }>, events: Ga
   if (!enemyLeaderAlive) return endGame(s, unit.owner, "leaderKilled", events);
   // Only possible with friendly fire.
   if (!ownLeaderAlive) return endGame(s, enemy, "leaderKilled", events);
-  endTurn(s, events);
+  afterAction(s, events);
 }
 
 function useItem(s: GameState, a: Extract<Action, { type: "useItem" }>, events: GameEvent[]) {
@@ -271,34 +308,55 @@ function useItem(s: GameState, a: Extract<Action, { type: "useItem" }>, events: 
   const item = getItem(s, unit.itemId);
   if (item.kind !== "consumable") fail("No usable item");
   unit.itemId = null;
+  spend(s, unit, 1, {});
   heal(s, unit, item.heal, events);
-  endTurn(s, events);
+  afterAction(s, events);
+}
+
+function useAbility(s: GameState, a: Extract<Action, { type: "useAbility" }>, events: GameEvent[]) {
+  const unit = actingUnit(s, a.player, a.unitId);
+  const ability = getClass(s, unit.classId).ability;
+  if (ability.kind !== "active" || !canUseAbility(s, unit)) fail("Cannot use this ability now");
+  unit.abilityActive = true;
+  spend(s, unit, ability.apCost, { usedAbility: true });
+  events.push({ type: "abilityUsed", unitId: unit.id });
+  afterAction(s, events);
 }
 
 function endTurnAction(s: GameState, player: PlayerId, events: GameEvent[]) {
   if (s.phase !== "play") fail("Not in the play phase");
   if (s.turn.player !== player) fail("Not your turn");
-  if (s.turn.activeUnitId === null && hasAnyPlay(s, player)) {
-    fail("You must play a unit before ending your turn");
-  }
   endTurn(s, events);
 }
 
-/** True when the player can move, attack or use an item with at least one unit. */
+/** Ends the turn when no point is left, or when nothing is possible and `autoEndTurn` is on. */
+function afterAction(s: GameState, events: GameEvent[]) {
+  if (s.phase !== "play") return;
+  if (s.turn.actionPoints <= 0) return endTurn(s, events);
+  if (s.ruleset.rules.autoEndTurn && !hasAnyPlay(s, s.turn.player)) endTurn(s, events);
+}
+
+/** True when the player can still do something this turn (move, attack, item or ability). */
 export function hasAnyPlay(s: GameState, player: PlayerId): boolean {
+  if (s.phase !== "play" || s.turn.player !== player) return false;
   const index = buildIndex(s);
   return s.units.some(
     (u) =>
       u.owner === player &&
-      (getMoveTargets(s, u, index).length > 0 ||
-        getAttackOptions(s, u, index).length > 0 ||
-        canUseItem(s, u)),
+      ((canMove(s, u) && getMoveTargets(s, u, index).length > 0) ||
+        (canAttack(s, u) && getAttackOptions(s, u, index).length > 0) ||
+        canUseItem(s, u) ||
+        canUseAbility(s, u)),
   );
 }
 
 function endTurn(s: GameState, events: GameEvent[]) {
   events.push({ type: "turnEnded", player: s.turn.player });
-  s.turn = { player: otherPlayer(s.turn.player), number: s.turn.number + 1, activeUnitId: null };
+  const player = otherPlayer(s.turn.player);
+  const number = s.turn.number + 1;
+  s.turn = { player, number, actionPoints: actionPointsForTurn(s, number), activity: {} };
+  // Active abilities last until the start of their owner's next turn.
+  for (const u of s.units) if (u.owner === player) u.abilityActive = false;
   const { maxTurns } = s.ruleset.rules;
   if (maxTurns !== null && s.turn.number > maxTurns) endGame(s, null, "turnLimit", events);
 }

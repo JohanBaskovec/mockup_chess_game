@@ -3,12 +3,15 @@ import { createGame, type GameState, type PlayerId, type Pos, type Unit } from "
 
 type Rules = Ruleset["rules"];
 
-/** A ruleset with an empty board and no draft, so tests can place everything by hand. */
+/**
+ * A ruleset with an empty 17 × 8 board and no draft, so tests can place everything by hand.
+ * Leaders start on (8, 0) and (8, 7).
+ */
 export function emptyRuleset(rules: Partial<Rules> = {}): Ruleset {
   return {
     ...defaultRuleset,
-    board: { ...defaultRuleset.board, obstacles: [], items: [] },
-    draft: { ...defaultRuleset.draft, cardsPerPlayer: 0 },
+    board: { ...defaultRuleset.board, width: 17, height: 8, obstacles: [], items: [] },
+    draft: { ...defaultRuleset.draft, classCardsPerPlayer: 0, itemCardsPerPlayer: 0 },
     rules: { ...defaultRuleset.rules, autoEndTurn: false, ...rules },
   };
 }
@@ -21,6 +24,7 @@ export interface UnitSpec {
   hp?: number;
   itemId?: string | null;
   isLeader?: boolean;
+  abilityActive?: boolean;
 }
 
 export interface SandboxSpec {
@@ -31,6 +35,8 @@ export interface SandboxSpec {
   /** Defaults to true: adds both leaders on their starting cells unless given in `units`. */
   addLeaders?: boolean;
   turnPlayer?: PlayerId;
+  /** Action points of the current turn. Defaults to `actionPointsPerTurn`. */
+  actionPoints?: number;
 }
 
 /** A game in the play phase containing exactly the given units, obstacles and items. */
@@ -66,6 +72,7 @@ export function sandbox(spec: SandboxSpec = {}): GameState {
       pos: u.pos,
       hp: u.hp ?? maxHp,
       itemId: u.itemId ?? null,
+      abilityActive: u.abilityActive ?? false,
     };
   });
 
@@ -85,7 +92,12 @@ export function sandbox(spec: SandboxSpec = {}): GameState {
       pos: g.pos,
     })),
     customizationReady: [true, true],
-    turn: { player: spec.turnPlayer ?? 0, number: 1, activeUnitId: null },
+    turn: {
+      player: spec.turnPlayer ?? 0,
+      number: 1,
+      actionPoints: spec.actionPoints ?? ruleset.rules.actionPointsPerTurn,
+      activity: {},
+    },
   };
 }
 

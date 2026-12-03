@@ -1,13 +1,18 @@
-import { applyAction, hasAnyPlay } from "./actions";
+import { applyAction } from "./actions";
 import {
   buildIndex,
+  canAttack,
+  canMove,
   canTakeClass,
+  canTakeItem,
+  canUseAbility,
   canUseItem,
   currentDrafter,
   getAttackOptions,
   getMoveTargets,
-  getUnit,
-  remainingCards,
+  picksLeft,
+  remainingClassCards,
+  remainingItemCards,
 } from "./queries";
 import { type CreateGameOptions, createGame } from "./setup";
 import type { Action, GameState, PlayerId } from "./types";
@@ -20,23 +25,43 @@ export function getLegalActions(state: GameState, player: PlayerId): Action[] {
       return actions;
     case "draft": {
       if (currentDrafter(state) === player) {
-        for (const [classId, count] of Object.entries(state.draft.pool)) {
-          if (count > 0) actions.push({ type: "draftPick", player, classId });
+        if (picksLeft(state, player, "class") > 0) {
+          for (const [id, count] of Object.entries(state.draft.pool.classes)) {
+            if (count > 0) actions.push({ type: "draftPick", player, kind: "class", id });
+          }
+        }
+        if (picksLeft(state, player, "item") > 0) {
+          for (const [id, count] of Object.entries(state.draft.pool.items)) {
+            if (count > 0) actions.push({ type: "draftPick", player, kind: "item", id });
+          }
         }
       }
       break;
     }
     case "customization": {
-      const remaining = remainingCards(state, player);
+      const classes = remainingClassCards(state, player);
+      const items = remainingItemCards(state, player);
       for (const unit of state.units) {
-        if (unit.owner !== player || !canTakeClass(state, unit)) continue;
-        for (const [classId, count] of Object.entries(remaining)) {
-          if (count > 0 && classId !== unit.classId) {
-            actions.push({ type: "assignClass", player, unitId: unit.id, classId });
+        if (unit.owner !== player) continue;
+        if (canTakeClass(state, unit)) {
+          for (const [classId, count] of Object.entries(classes)) {
+            if (count > 0 && classId !== unit.classId) {
+              actions.push({ type: "assignClass", player, unitId: unit.id, classId });
+            }
+          }
+          if (unit.classId !== state.ruleset.rules.defaultClassId) {
+            actions.push({ type: "assignClass", player, unitId: unit.id, classId: null });
           }
         }
-        if (unit.classId !== state.ruleset.rules.defaultClassId) {
-          actions.push({ type: "assignClass", player, unitId: unit.id, classId: null });
+        if (canTakeItem(state, unit)) {
+          for (const [itemId, count] of Object.entries(items)) {
+            if (count > 0 && itemId !== unit.itemId) {
+              actions.push({ type: "assignItem", player, unitId: unit.id, itemId });
+            }
+          }
+          if (unit.itemId !== null) {
+            actions.push({ type: "assignItem", player, unitId: unit.id, itemId: null });
+          }
         }
       }
       if (!state.customizationReady[player]) actions.push({ type: "confirmCustomization", player });
@@ -45,22 +70,24 @@ export function getLegalActions(state: GameState, player: PlayerId): Action[] {
     case "play": {
       if (state.turn.player !== player) break;
       const index = buildIndex(state);
-      const activeId = state.turn.activeUnitId;
-      const units = activeId
-        ? [getUnit(state, activeId)].filter((u) => u !== undefined)
-        : state.units.filter((u) => u.owner === player);
-      for (const unit of units) {
-        if (!activeId) {
+      for (const unit of state.units) {
+        if (unit.owner !== player) continue;
+        if (canMove(state, unit)) {
           for (const to of getMoveTargets(state, unit, index)) {
             actions.push({ type: "move", player, unitId: unit.id, to });
           }
         }
-        for (const option of getAttackOptions(state, unit, index)) {
-          actions.push({ type: "attack", player, unitId: unit.id, target: option.target });
+        if (canAttack(state, unit)) {
+          for (const option of getAttackOptions(state, unit, index)) {
+            actions.push({ type: "attack", player, unitId: unit.id, target: option.target });
+          }
         }
         if (canUseItem(state, unit)) actions.push({ type: "useItem", player, unitId: unit.id });
+        if (canUseAbility(state, unit)) {
+          actions.push({ type: "useAbility", player, unitId: unit.id });
+        }
       }
-      if (activeId || !hasAnyPlay(state, player)) actions.push({ type: "endTurn", player });
+      actions.push({ type: "endTurn", player });
       break;
     }
   }

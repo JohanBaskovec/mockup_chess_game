@@ -17,6 +17,8 @@ export interface Unit {
   hp: number;
   /** The single item carried, or null. */
   itemId: string | null;
+  /** True from the use of its active ability until the start of its owner's next turn. */
+  abilityActive: boolean;
 }
 
 export interface Obstacle {
@@ -36,21 +38,38 @@ export type Phase = "draft" | "customization" | "play" | "ended";
 
 export type WinReason = "leaderKilled" | "leaderReachedEnemyStart" | "resignation" | "turnLimit";
 
+export type CardKind = "class" | "item";
+
+/** Cards of each kind, by id (a list may contain the same id several times). */
+export interface Hand {
+  classes: string[];
+  items: string[];
+}
+
 export interface DraftState {
-  /** Remaining copies of each class card in the shared pool. */
-  pool: Record<string, number>;
-  /** Class cards picked by each player. */
-  hands: [string[], string[]];
+  /** Remaining copies of each card in the shared pool. */
+  pool: { classes: Record<string, number>; items: Record<string, number> };
+  /** Cards picked by each player. */
+  hands: [Hand, Hand];
   /** Number of picks made so far. */
   picksMade: number;
+}
+
+/** What a unit has done during the current turn. */
+export interface UnitActivity {
+  moves: number;
+  attacked: boolean;
+  usedAbility: boolean;
 }
 
 export interface TurnState {
   player: PlayerId;
   /** Starts at 1, incremented each time a player ends their turn. */
   number: number;
-  /** Set once a unit has moved this turn: only that unit may act until the turn ends. */
-  activeUnitId: string | null;
+  /** Action points left this turn. */
+  actionPoints: number;
+  /** Units that have acted this turn, by id. */
+  activity: Record<string, UnitActivity>;
 }
 
 /**
@@ -80,13 +99,16 @@ export interface GameState {
 }
 
 export type Action =
-  | { type: "draftPick"; player: PlayerId; classId: string }
+  | { type: "draftPick"; player: PlayerId; kind: CardKind; id: string }
   /** Gives a drafted class card to a troop. `classId: null` puts the troop back to the default class. */
   | { type: "assignClass"; player: PlayerId; unitId: string; classId: string | null }
+  /** Gives a drafted item card to a unit, which starts the game carrying it. `null` removes it. */
+  | { type: "assignItem"; player: PlayerId; unitId: string; itemId: string | null }
   | { type: "confirmCustomization"; player: PlayerId }
   | { type: "move"; player: PlayerId; unitId: string; to: Pos }
   | { type: "attack"; player: PlayerId; unitId: string; target: Pos }
   | { type: "useItem"; player: PlayerId; unitId: string }
+  | { type: "useAbility"; player: PlayerId; unitId: string }
   | { type: "endTurn"; player: PlayerId }
   | { type: "resign"; player: PlayerId };
 
@@ -110,6 +132,7 @@ export type GameEvent =
   | { type: "moved"; unitId: string; from: Pos; to: Pos }
   | { type: "pickedUp"; unitId: string; itemId: string; dropped: string | null }
   | { type: "healed"; unitId: string; amount: number }
+  | { type: "abilityUsed"; unitId: string }
   | { type: "attacked"; unitId: string; target: Pos; hits: Hit[] }
   | { type: "unitKilled"; unitId: string; droppedItemId: string | null }
   | { type: "obstacleDestroyed"; obstacleId: string }

@@ -1,14 +1,46 @@
-import { currentDrafter, type PlayerId } from "@game/engine";
+import {
+  type CardKind,
+  currentDrafter,
+  type Hand,
+  type PlayerId,
+  picksLeft,
+  picksPerPlayer,
+} from "@game/engine";
 import * as Phaser from "phaser";
-import { CARD_W, createClassCard, createClassChip } from "../cards";
+import { CARD_W, createClassCard, createClassChip, createItemCard, createItemChip } from "../cards";
 import { burst, tween } from "../fx";
 import { session } from "../session";
 import { COLORS, GAME_WIDTH, playerName } from "../theme";
 import { addButton, addText } from "../ui";
 import { autoDraft } from "./auto";
 
-const CARD_Y = 300;
-const HAND_Y = [536, 604] as const;
+const CARD_SCALE = 0.62;
+const ROW_Y: Record<CardKind, number> = { class: 196, item: 420 };
+const HAND_Y = [586, 648] as const;
+const TOKEN_X = 330;
+const TOKEN_W = 78;
+
+interface Token {
+  kind: CardKind;
+  id: string;
+  count: number;
+}
+
+/** Distinct cards of a hand, classes first, with their number of copies. */
+function tokens(hand: Hand): Token[] {
+  const out: Token[] = [];
+  for (const [kind, ids] of [
+    ["class", hand.classes],
+    ["item", hand.items],
+  ] as const) {
+    for (const id of ids) {
+      const t = out.find((x) => x.kind === kind && x.id === id);
+      if (t) t.count += 1;
+      else out.push({ kind, id, count: 1 });
+    }
+  }
+  return out;
+}
 
 export class DraftScene extends Phaser.Scene {
   private root!: Phaser.GameObjects.Container;
@@ -27,9 +59,10 @@ export class DraftScene extends Phaser.Scene {
   }
 
   private cardX(index: number, total: number): number {
-    const gap = 22;
-    const width = total * CARD_W + (total - 1) * gap;
-    return (GAME_WIDTH - width) / 2 + CARD_W / 2 + index * (CARD_W + gap);
+    const w = CARD_W * CARD_SCALE;
+    const gap = 16;
+    const width = total * w + (total - 1) * gap;
+    return 90 + (GAME_WIDTH - 90 - width) / 2 + w / 2 + index * (w + gap);
   }
 
   private renderDraft() {
@@ -45,69 +78,85 @@ export class DraftScene extends Phaser.Scene {
       return o;
     };
     const drafter = currentDrafter(state) as PlayerId;
-    const total = state.ruleset.draft.cardsPerPlayer * 2;
+    const { draft } = state.ruleset;
+    const total = picksPerPlayer(state) * 2;
 
-    add(
-      addText(this, GAME_WIDTH / 2, 34, "Draft des classes", 32, COLORS.text, true).setOrigin(0.5),
-    );
+    add(addText(this, GAME_WIDTH / 2, 26, "Draft", 30, COLORS.text, true).setOrigin(0.5));
     add(
       addText(
         this,
         GAME_WIDTH / 2,
-        76,
+        62,
         `${playerName(drafter)} choisit une carte  ·  choix ${state.draft.picksMade + 1}/${total}`,
-        22,
+        21,
         COLORS.playerText[drafter],
         true,
       ).setOrigin(0.5),
     );
 
-    const classIds = Object.keys(state.draft.pool);
-    classIds.forEach((classId, i) => {
-      const left = state.draft.pool[classId] ?? 0;
-      const x = this.cardX(i, classIds.length);
-      const card = add(
-        createClassCard(this, state.content, classId, x, CARD_Y, {
-          count: left,
-          borderColor: left > 0 ? COLORS.player[drafter] : undefined,
-          dimmed: left === 0,
-        }),
+    const rows: { kind: CardKind; label: string; pool: Record<string, number> }[] = [
+      { kind: "class", label: "Classes", pool: state.draft.pool.classes },
+      { kind: "item", label: "Armes", pool: state.draft.pool.items },
+    ];
+    for (const row of rows) {
+      const y = ROW_Y[row.kind];
+      const open = picksLeft(state, drafter, row.kind) > 0;
+      const quota = row.kind === "class" ? draft.classCardsPerPlayer : draft.itemCardsPerPlayer;
+      add(addText(this, 70, y - 14, row.label, 22, COLORS.text, true).setOrigin(0.5));
+      add(
+        addText(
+          this,
+          70,
+          y + 14,
+          open ? `encore ${picksLeft(state, drafter, row.kind)}/${quota}` : "complet",
+          14,
+          open ? COLORS.muted : "#fca5a5",
+        ).setOrigin(0.5),
       );
-      if (left === 0) return;
-      card.setInteractive({ useHandCursor: true });
-      card.on("pointerover", () =>
-        this.tweens.add({ targets: card, y: CARD_Y - 8, duration: 120 }),
-      );
-      card.on("pointerout", () =>
-        this.tweens.add({ targets: card, y: CARD_Y, scale: 1, duration: 120 }),
-      );
-      card.on("pointerdown", () => card.setScale(0.97));
-      card.on("pointerup", () => void this.pick(drafter, classId, card));
-    });
+      const ids = Object.keys(row.pool);
+      ids.forEach((id, i) => {
+        const left = row.pool[id] ?? 0;
+        const available = left > 0 && open;
+        const x = this.cardX(i, ids.length);
+        const create = row.kind === "class" ? createClassCard : createItemCard;
+        const card = add(
+          create(this, state.content, id, x, y, {
+            count: left,
+            borderColor: available ? COLORS.player[drafter] : undefined,
+            dimmed: !available,
+          }).setScale(CARD_SCALE),
+        );
+        if (!available) return;
+        card.setInteractive({ useHandCursor: true });
+        card.on("pointerover", () => this.tweens.add({ targets: card, y: y - 6, duration: 120 }));
+        card.on("pointerout", () =>
+          this.tweens.add({ targets: card, y, scale: CARD_SCALE, duration: 120 }),
+        );
+        card.on("pointerdown", () => card.setScale(CARD_SCALE * 0.97));
+        card.on("pointerup", () => void this.pick(drafter, row.kind, id, card));
+      });
+    }
 
     for (const p of [0, 1] as const) {
-      const counts: Record<string, number> = {};
-      for (const c of state.draft.hands[p]) counts[c] = (counts[c] ?? 0) + 1;
+      const hand = state.draft.hands[p];
       add(
         addText(
           this,
           40,
           HAND_Y[p],
-          `${playerName(p)}\n${state.draft.hands[p].length}/${state.ruleset.draft.cardsPerPlayer}`,
-          17,
+          `${playerName(p)}\nclasses ${hand.classes.length}/${draft.classCardsPerPlayer} · armes ${hand.items.length}/${draft.itemCardsPerPlayer}`,
+          15,
           COLORS.playerText[p],
           true,
         ).setOrigin(0, 0.5),
       );
-      Object.entries(counts).forEach(([classId, n], i) => {
+      tokens(hand).forEach((t, i) => {
+        const create = t.kind === "class" ? createClassChip : createItemChip;
         add(
-          createClassChip(
-            this,
-            classId,
-            `${state.content.classes[classId]?.name ?? classId} ×${n}`,
-            260 + i * 182,
-            HAND_Y[p],
-          ),
+          create(this, t.id, `×${t.count}`, this.tokenX(i), HAND_Y[p], {
+            width: TOKEN_W - 6,
+            height: 46,
+          }),
         );
       });
     }
@@ -115,33 +164,43 @@ export class DraftScene extends Phaser.Scene {
     add(
       addButton(
         this,
-        GAME_WIDTH - 130,
-        680,
+        GAME_WIDTH - 120,
+        686,
         "Finir au hasard",
         () => {
           if (this.busy) return;
           autoDraft(s);
           this.renderDraft();
         },
-        { width: 220, height: 48, fontSize: 18, color: 0x0f766e },
+        { width: 200, height: 44, fontSize: 17, color: 0x0f766e },
       ),
     );
   }
 
+  private tokenX(index: number): number {
+    return TOKEN_X + index * TOKEN_W;
+  }
+
   /** The picked card flies to the player's hand, then the draft continues. */
-  private async pick(player: PlayerId, classId: string, card: Phaser.GameObjects.Container) {
+  private async pick(
+    player: PlayerId,
+    kind: CardKind,
+    id: string,
+    card: Phaser.GameObjects.Container,
+  ) {
     if (this.busy) return;
     this.busy = true;
     const s = session();
-    const hand = s.state.draft.hands[player];
-    const distinct = new Set(hand);
-    const index = distinct.has(classId) ? [...distinct].indexOf(classId) : distinct.size;
-    s.apply({ type: "draftPick", player, classId });
+    s.apply({ type: "draftPick", player, kind, id });
+    const index = tokens(s.state.draft.hands[player]).findIndex(
+      (t) => t.kind === kind && t.id === id,
+    );
 
-    // A copy of the card flies away; the original stays (the pool still has copies).
-    const ghost = createClassCard(this, s.state.content, classId, card.x, card.y, {
+    // A copy of the card flies away; the original stays (the pool may still have copies).
+    const create = kind === "class" ? createClassCard : createItemCard;
+    const ghost = create(this, s.state.content, id, card.x, card.y, {
       borderColor: COLORS.player[player],
-    });
+    }).setScale(CARD_SCALE);
     this.fx.add(ghost);
     burst(this, this.fx, card.x, card.y, {
       tint: [COLORS.player[player], 0xffffff],
@@ -151,9 +210,9 @@ export class DraftScene extends Phaser.Scene {
     });
     await tween(this, {
       targets: ghost,
-      x: 260 + index * 182,
+      x: this.tokenX(index),
       y: HAND_Y[player],
-      scale: 0.22,
+      scale: 0.15,
       alpha: 0.6,
       duration: 380,
       ease: "Cubic.easeIn",

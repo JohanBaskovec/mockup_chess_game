@@ -83,13 +83,28 @@ export function createGame(seed: number, options: CreateGameOptions = {}): GameS
     rng,
     width,
     height,
-    phase: ruleset.draft.cardsPerPlayer > 0 ? "draft" : "customization",
+    phase:
+      ruleset.draft.classCardsPerPlayer + ruleset.draft.itemCardsPerPlayer > 0
+        ? "draft"
+        : "customization",
     units,
     obstacles,
     groundItems,
-    draft: { pool: { ...ruleset.draft.pool }, hands: [[], []], picksMade: 0 },
+    draft: {
+      pool: { classes: { ...ruleset.draft.pool.classes }, items: { ...ruleset.draft.pool.items } },
+      hands: [
+        { classes: [], items: [] },
+        { classes: [], items: [] },
+      ],
+      picksMade: 0,
+    },
     customizationReady: [false, false],
-    turn: { player: 0, number: 1, activeUnitId: null },
+    turn: {
+      player: 0,
+      number: 1,
+      actionPoints: ruleset.rules.firstTurnActionPoints,
+      activity: {},
+    },
     winner: null,
     winReason: null,
     nextId,
@@ -114,6 +129,7 @@ function createUnits(owner: PlayerId, content: Content, ruleset: Ruleset): Unit[
       pos: { x, y: homeRow(owner, height) },
       hp: unitClass.maxHp,
       itemId: null,
+      abilityActive: false,
     });
   }
   return units;

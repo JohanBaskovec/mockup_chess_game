@@ -66,6 +66,13 @@ Principes :
   **générateur pseudo-aléatoire avec graine** stocké dans l'état.
 - **Toute la partie est une machine à états** : phases `draft` → `customization` → `placement` → `play` → `ended`.
   Le draft et la personnalisation sont eux aussi des actions du moteur.
+- **Tour à points d'action** : `TurnState` contient les PA restants et ce que chaque unité a fait pendant
+  le tour (`activity` : déplacements, attaque, capacité). Les requêtes `canMove`, `canAttack`,
+  `canUseAbility`, `canUseItem` disent ce qu'une unité peut encore faire ; le client et `getLegalActions`
+  s'appuient dessus.
+- **Capacités** : décrites dans les données comme des listes d'effets génériques (`effectsOf`,
+  `effectAmount`). Une capacité active pose `unit.abilityActive`, remis à `false` au début du tour
+  suivant de son camp.
 - **Piloté par les données** : motifs de déplacement, zones d'attaque, dégâts selon la distance, PV, etc.
   viennent de `content`. Pas de `if (weapon === "sniper")` dans le moteur : on ajoute des primitives
   génériques (portée, forme, besoin de ligne de vue, dégâts par distance) et on décrit les armes avec.
@@ -90,8 +97,9 @@ Coordonnées : `x` de 0 à `largeur - 1` (colonnes), `y` de 0 à `hauteur - 1` (
     figer l'affichage.
   - **En ligne** : le client envoie l'action au serveur et applique l'état ou l'action que le serveur confirme.
 - **Mobile d'abord** : tout doit se jouer au toucher (toucher pour sélectionner, toucher pour agir), sans
-  dépendre du survol de la souris. Cibles tactiles suffisamment grandes. Plateau 16 × 8 pensé pour le mode
-  paysage (❓ gestion du portrait : rotation du plateau ou message « tournez l'écran »).
+  dépendre du survol de la souris. Cibles tactiles suffisamment grandes. Plateau 11 × 11 à gauche et panneau
+  d'informations à droite en mode paysage (❓ gestion du portrait : plateau en haut et panneau en
+  dessous, ou message « tournez l'écran »).
 - PWA (installable) envisageable plus tard. Un portage vers les stores via Capacitor reste possible.
 
 ## Serveur (`apps/server`)
@@ -111,6 +119,8 @@ Coordonnées : `x` de 0 à `largeur - 1` (colonnes), `y` de 0 à `hauteur - 1` (
 
 - Le jeu est à **information parfaite et déterministe** après la génération du plateau : une recherche
   **minimax avec élagage alpha-beta** (approfondissement itératif, avec un budget de temps) est adaptée.
+- Un tour contient plusieurs actions (points d'action) : la recherche explore des séquences d'actions du
+  même joueur, ou traite chaque action comme un nœud (le joueur ne change qu'à `endTurn`).
 - Fonction d'évaluation : PV du leader, PV et valeur des unités, distance du leader à la case de victoire,
   menaces, contrôle des objets…
 - Plusieurs niveaux de difficulté via la profondeur ou le budget de temps.
@@ -141,6 +151,7 @@ Coordonnées : `x` de 0 à `largeur - 1` (colonnes), `y` de 0 à `hauteur - 1` (
 1. ✅ **Moteur** : plateau, classes, armes, obstacles destructibles, objets, victoire du leader, tests.
 2. ✅ **Client Phaser en local à deux joueurs sur le même écran** (« hot-seat ») pour tester le gameplay.
 3. ✅ **Draft + personnalisation** (données de jeu encore provisoires).
+   3b. ✅ **Points d'action, armes dans le draft, plateau 11 × 11, une capacité par classe.**
 4. **IA** (alpha-beta) pour jouer seul.
 5. **Multijoueur en ligne** (Durable Objects), parties privées par lien.
 6. Finitions : animations, sons, PWA, matchmaking.

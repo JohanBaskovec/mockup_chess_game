@@ -1,28 +1,39 @@
 import {
+  type CardKind,
   canTakeClass,
+  canTakeItem,
   IllegalActionError,
   type PlayerId,
   type Pos,
-  remainingCards,
+  remainingClassCards,
+  remainingItemCards,
+  samePos,
 } from "@game/engine";
 import * as Phaser from "phaser";
+import { classColor } from "../art/textures";
 import { BoardView } from "../BoardView";
-import { createClassChip } from "../cards";
+import { createClassChip, createItemChip, ITEM_COLOR } from "../cards";
 import { session } from "../session";
-import { COLORS, GAME_WIDTH, playerName } from "../theme";
+import { COLORS, playerName } from "../theme";
 import { addButton, addText } from "../ui";
 import { autoAssign } from "./auto";
 import { showBanner } from "./banner";
-import { BOARD_CELL, BOARD_X, BOARD_Y } from "./layout";
+import { BOARD_BOTTOM, BOARD_CELL, BOARD_X, BOARD_Y, SIDE_W, SIDE_X } from "./layout";
 
-const CHIP_W = 164;
+const CHIP_W = (SIDE_W - 12) / 2;
+const CHIP_H = 46;
 
-/** Hot-seat customization: each player in turn gives their drafted cards to troops. */
+/** The card selected in the hand. `id: null` = the default class / no item. */
+interface Selection {
+  kind: CardKind;
+  id: string | null;
+}
+
+/** Hot-seat customization: each player in turn gives their drafted cards to their units. */
 export class CustomizationScene extends Phaser.Scene {
   private board!: BoardView;
   private ui!: Phaser.GameObjects.Container;
-  /** The class card currently selected in the hand; null = default class. */
-  private selectedClass: string | null = null;
+  private selected: Selection = { kind: "class", id: null };
 
   constructor() {
     super("customization");
@@ -33,8 +44,12 @@ export class CustomizationScene extends Phaser.Scene {
     this.board = new BoardView(this, BOARD_X, BOARD_Y, BOARD_CELL, state.width, state.height);
     this.board.onCellClick((pos) => this.onCell(pos));
     this.ui = this.add.container(0, 0);
-    this.selectedClass = this.firstAvailable();
+    this.selected = this.firstAvailable();
     this.refresh();
+    this.announce();
+  }
+
+  private announce() {
     showBanner(
       this,
       `${playerName(this.player())} : place tes cartes`,
@@ -46,34 +61,57 @@ export class CustomizationScene extends Phaser.Scene {
     return session().state.customizationReady[0] ? 1 : 0;
   }
 
-  private firstAvailable(): string | null {
-    const s = session();
-    const remaining = remainingCards(s.state, this.player());
-    return Object.entries(remaining).find(([, n]) => n > 0)?.[0] ?? null;
+  private firstAvailable(): Selection {
+    const state = session().state;
+    const player = this.player();
+    const cls = Object.entries(remainingClassCards(state, player)).find(([, n]) => n > 0);
+    if (cls) return { kind: "class", id: cls[0] };
+    const item = Object.entries(remainingItemCards(state, player)).find(([, n]) => n > 0);
+    if (item) return { kind: "item", id: item[0] };
+    return { kind: "class", id: null };
+  }
+
+  private remaining(sel: Selection): number {
+    if (sel.id === null) return Number.POSITIVE_INFINITY;
+    const state = session().state;
+    const counts =
+      sel.kind === "class"
+        ? remainingClassCards(state, this.player())
+        : remainingItemCards(state, this.player());
+    return counts[sel.id] ?? 0;
   }
 
   private onCell(pos: Pos) {
     const s = session();
     const player = this.player();
-    const unit = s.state.units.find((u) => u.pos.x === pos.x && u.pos.y === pos.y);
-    if (!unit || unit.owner !== player || !canTakeClass(s.state, unit)) return;
-    const classId = unit.classId === this.selectedClass ? null : this.selectedClass;
+    const unit = s.state.units.find((u) => samePos(u.pos, pos));
+    if (!unit || unit.owner !== player) return;
+    const sel = this.selected;
+    let color: number;
+    let label: string;
     try {
-      s.apply({ type: "assignClass", player, unitId: unit.id, classId });
+      if (sel.kind === "class") {
+        if (!canTakeClass(s.state, unit)) return;
+        // Touching a unit that already has the selected class puts it back to the default.
+        const classId = unit.classId === sel.id ? null : sel.id;
+        s.apply({ type: "assignClass", player, unitId: unit.id, classId });
+        const finalClass = s.state.units.find((u) => u.id === unit.id)?.classId ?? "";
+        color = classColor(finalClass);
+        label = s.state.content.classes[finalClass]?.name ?? finalClass;
+      } else {
+        if (!canTakeItem(s.state, unit)) return;
+        const itemId = unit.itemId === sel.id ? null : sel.id;
+        s.apply({ type: "assignItem", player, unitId: unit.id, itemId });
+        color = ITEM_COLOR;
+        label = itemId ? (s.state.content.items[itemId]?.name ?? itemId) : "Sans objet";
+      }
     } catch (e) {
       if (!(e instanceof IllegalActionError)) throw e;
       return;
     }
-    const finalClass = s.state.units.find((u) => u.id === unit.id)?.classId ?? "";
-    if (this.selectedClass && (remainingCards(s.state, player)[this.selectedClass] ?? 0) <= 0) {
-      this.selectedClass = this.firstAvailable();
-    }
+    if (this.remaining(this.selected) <= 0) this.selected = this.firstAvailable();
     this.refresh();
-    this.board.playAssign(
-      unit.id,
-      finalClass,
-      s.state.content.classes[finalClass]?.name ?? finalClass,
-    );
+    this.board.playAssign(unit.id, color, label);
   }
 
   private refresh() {
@@ -84,9 +122,16 @@ export class CustomizationScene extends Phaser.Scene {
       return;
     }
     const player = this.player();
+    const sel = this.selected;
     this.board.render(state, {
       activeUnitIds: new Set(
-        state.units.filter((u) => u.owner === player && canTakeClass(state, u)).map((u) => u.id),
+        state.units
+          .filter(
+            (u) =>
+              u.owner === player &&
+              (sel.kind === "class" ? canTakeClass(state, u) : canTakeItem(state, u)),
+          )
+          .map((u) => u.id),
       ),
     });
 
@@ -95,67 +140,104 @@ export class CustomizationScene extends Phaser.Scene {
       this.ui.add(o);
       return o;
     };
+    const x0 = SIDE_X;
     add(
       addText(
         this,
-        GAME_WIDTH / 2,
-        24,
-        `${playerName(player)} : choisis une carte, puis touche une de tes troupes`,
-        23,
+        x0,
+        BOARD_Y,
+        `${playerName(player)} : personnalise ton escouade`,
+        22,
         COLORS.playerText[player],
         true,
-      ).setOrigin(0.5),
+      ),
     );
     add(
       addText(
         this,
-        GAME_WIDTH / 2,
-        58,
-        "Les troupes sans carte restent des Soldats. Toucher une troupe qui a déjà la carte choisie la remet en Soldat.",
-        15,
+        x0,
+        BOARD_Y + 34,
+        "Choisis une carte, puis touche une de tes unités. Toucher une unité qui a déjà cette carte la lui retire.",
+        14,
         COLORS.muted,
-      ).setOrigin(0.5),
+      ).setWordWrapWidth(SIDE_W),
     );
 
-    const remaining = remainingCards(state, player);
-    const chips: { classId: string | null; label: string; enabled: boolean }[] = Object.entries(
-      remaining,
-    ).map(([classId, n]) => ({
-      classId,
-      label: `${state.content.classes[classId]?.name ?? classId} ×${n}`,
-      enabled: n > 0,
-    }));
-    chips.push({ classId: null, label: "Soldat", enabled: true });
-    chips.forEach((chip, i) => {
-      const iconClass = chip.classId ?? state.ruleset.rules.defaultClassId;
-      const node = add(
-        createClassChip(this, iconClass, chip.label, 30 + CHIP_W / 2 + i * (CHIP_W + 8), 650, {
-          width: CHIP_W,
-          enabled: chip.enabled,
-          selected: chip.classId === this.selectedClass,
-          selectedColor: COLORS.player[player],
-        }),
-      );
-      if (!chip.enabled) return;
-      node.setInteractive({ useHandCursor: true });
-      node.on("pointerup", () => {
-        this.selectedClass = chip.classId;
-        this.refresh();
+    let y = BOARD_Y + 96;
+    const section = (title: string) => {
+      add(addText(this, x0, y, title, 17, COLORS.text, true));
+      y += 26 + CHIP_H / 2;
+    };
+    const grid = (
+      chips: { sel: Selection; label: string; enabled: boolean; icon: string }[],
+      create: typeof createClassChip,
+    ) => {
+      chips.forEach((chip, i) => {
+        const cx = x0 + CHIP_W / 2 + (i % 2) * (CHIP_W + 12);
+        const cy = y + Math.floor(i / 2) * (CHIP_H + 8);
+        const node = add(
+          create(this, chip.icon, chip.label, cx, cy, {
+            width: CHIP_W,
+            height: CHIP_H,
+            enabled: chip.enabled,
+            selected: chip.sel.kind === sel.kind && chip.sel.id === sel.id,
+            selectedColor: COLORS.player[player],
+          }),
+        );
+        if (!chip.enabled) return;
+        node.setInteractive({ useHandCursor: true });
+        node.on("pointerup", () => {
+          this.selected = chip.sel;
+          this.refresh();
+        });
       });
-    });
+      y += Math.ceil(chips.length / 2) * (CHIP_H + 8) - CHIP_H / 2 + 18;
+    };
 
+    const { defaultClassId } = state.ruleset.rules;
+    section("Classes");
+    const classChips = Object.entries(remainingClassCards(state, player)).map(([id, n]) => ({
+      sel: { kind: "class", id } as Selection,
+      label: `${state.content.classes[id]?.name ?? id} ×${n}`,
+      enabled: n > 0,
+      icon: id,
+    }));
+    classChips.push({
+      sel: { kind: "class", id: null },
+      label: `${state.content.classes[defaultClassId]?.name ?? defaultClassId} (retirer)`,
+      enabled: true,
+      icon: defaultClassId,
+    });
+    grid(classChips, createClassChip);
+
+    section("Armes");
+    const itemChips = Object.entries(remainingItemCards(state, player)).map(([id, n]) => ({
+      sel: { kind: "item", id } as Selection,
+      label: `${state.content.items[id]?.name ?? id} ×${n}`,
+      enabled: n > 0,
+      icon: id,
+    }));
+    itemChips.push({
+      sel: { kind: "item", id: null },
+      label: "Retirer l'arme",
+      enabled: true,
+      icon: state.ruleset.rules.unarmedWeaponId,
+    });
+    grid(itemChips, createItemChip);
+
+    const by = BOARD_BOTTOM - 26;
     add(
-      addButton(this, 1200, 622, "Au hasard", () => this.randomize(), {
-        width: 130,
-        height: 44,
+      addButton(this, x0 + SIDE_W * 0.25, by, "Au hasard", () => this.randomize(), {
+        width: SIDE_W / 2 - 8,
+        height: 50,
         fontSize: 18,
         color: 0x0f766e,
       }),
     );
     add(
-      addButton(this, 1200, 678, "Valider", () => this.confirm(), {
-        width: 130,
-        height: 44,
+      addButton(this, x0 + SIDE_W * 0.75, by, "Valider", () => this.confirm(), {
+        width: SIDE_W / 2 - 8,
+        height: 50,
         fontSize: 20,
         color: 0x16a34a,
       }),
@@ -165,20 +247,25 @@ export class CustomizationScene extends Phaser.Scene {
   private randomize() {
     const s = session();
     const player = this.player();
-    const before = new Map(s.state.units.map((u) => [u.id, u.classId]));
+    const before = new Map(s.state.units.map((u) => [u.id, { ...u }]));
     autoAssign(s, player);
-    this.selectedClass = this.firstAvailable();
+    this.selected = this.firstAvailable();
     this.refresh();
-    const changed = s.state.units.filter((u) => before.get(u.id) !== u.classId);
-    changed.forEach((u, i) => {
-      this.time.delayedCall(i * 70, () =>
-        this.board.playAssign(
-          u.id,
-          u.classId,
-          s.state.content.classes[u.classId]?.name ?? u.classId,
-        ),
-      );
-    });
+    let i = 0;
+    for (const u of s.state.units) {
+      const old = before.get(u.id);
+      if (!old) continue;
+      const effects: [number, string][] = [];
+      if (old.classId !== u.classId) {
+        effects.push([classColor(u.classId), s.state.content.classes[u.classId]?.name ?? ""]);
+      }
+      if (old.itemId !== u.itemId && u.itemId) {
+        effects.push([ITEM_COLOR, s.state.content.items[u.itemId]?.name ?? ""]);
+      }
+      for (const [color, label] of effects) {
+        this.time.delayedCall(i++ * 70, () => this.board.playAssign(u.id, color, label));
+      }
+    }
   }
 
   private confirm() {
@@ -188,12 +275,8 @@ export class CustomizationScene extends Phaser.Scene {
       this.scene.start("game");
       return;
     }
-    this.selectedClass = this.firstAvailable();
+    this.selected = this.firstAvailable();
     this.refresh();
-    showBanner(
-      this,
-      `${playerName(this.player())} : place tes cartes`,
-      COLORS.player[this.player()],
-    );
+    this.announce();
   }
 }

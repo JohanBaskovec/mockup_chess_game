@@ -17,7 +17,8 @@ describe("attacks", () => {
     expect(sortPos(getAttackOptions(s, unit(s, "a")).map((o) => o.target))).toEqual(["4,4"]);
     s = applyAction(s, attack("a", 4, 4));
     expect(unit(s, "b").hp).toBe(5);
-    expect(s.turn.player).toBe(1);
+    expect(s.turn.actionPoints).toBe(2);
+    expect(() => applyAction(s, attack("a", 4, 4))).toThrow(/cannot attack/);
   });
 
   it("never targets allies", () => {
@@ -180,31 +181,36 @@ describe("attacks", () => {
     expect(applyAction(wall, attack("a", 2, 5)).obstacles).toEqual([]);
   });
 
-  it("allows moving then attacking with the same unit", () => {
+  it("allows moving then attacking with the same unit, but not moving after attacking", () => {
     let s = sandbox({
       units: [
         { id: "a", owner: 0, pos: { x: 3, y: 3 } },
         { id: "other", owner: 0, pos: { x: 6, y: 4 } },
-        { id: "b", owner: 1, pos: { x: 5, y: 4 } },
+        { id: "b", owner: 1, pos: { x: 5, y: 4 }, hp: 10 },
       ],
     });
     s = applyAction(s, { type: "move", player: 0, unitId: "a", to: { x: 4, y: 3 } });
-    expect(() => applyAction(s, attack("other", 5, 4))).toThrow(/Another unit/);
     const legal = getLegalActions(s, 0);
-    expect(legal.filter((a) => a.type === "move")).toEqual([]);
+    expect(legal.filter((a) => a.type === "move" && a.unitId === "a")).toEqual([]);
     expect(legal).toContainEqual(attack("a", 5, 4));
+    s = applyAction(s, attack("other", 5, 4));
+    expect(getLegalActions(s, 0).filter((a) => a.type === "move" && a.unitId === "other")).toEqual(
+      [],
+    );
     s = applyAction(s, attack("a", 5, 4));
-    expect(unit(s, "b").hp).toBe(5);
+    expect(unit(s, "b").hp).toBe(8);
     expect(s.turn.player).toBe(1);
   });
 
-  it("ends the turn automatically after a move when autoEndTurn is on and nothing is left to do", () => {
+  it("ends the turn automatically when autoEndTurn is on and nothing is left to do", () => {
     const base = {
       rules: { autoEndTurn: true },
+      actionPoints: 2,
       units: [
-        { id: "a", owner: 0 as const, pos: { x: 3, y: 3 } },
+        { id: "a", owner: 0 as const, pos: { x: 3, y: 3 }, classId: "heavy" },
         { id: "b", owner: 1 as const, pos: { x: 5, y: 4 } },
       ],
+      addLeaders: false,
     };
     const lonely = applyAction(sandbox(base), {
       type: "move",

@@ -1,7 +1,7 @@
 import type { AttackOption, GameEvent, GameState, PlayerId, Pos } from "@game/engine";
 import { leaderStart } from "@game/engine";
 import type * as Phaser from "phaser";
-import { classColor, tex } from "./art/textures";
+import { tex } from "./art/textures";
 import { burst, flash, floatText, ring, shake, tween, wait } from "./fx";
 import { COLORS, FONT } from "./theme";
 
@@ -19,6 +19,8 @@ interface UnitView {
   hpFill: Phaser.GameObjects.Rectangle;
   badge: Phaser.GameObjects.Container;
   badgeIcon: Phaser.GameObjects.Image;
+  /** Shown while the unit's active ability is in effect. */
+  fortified: Phaser.GameObjects.Image;
   selection: Phaser.GameObjects.Arc;
   textureKey: string;
   itemId: string | null;
@@ -278,7 +280,18 @@ export class BoardView {
         const badge = this.scene.add
           .container(c * 0.3, -c * 0.3, [badgeBg, badgeIcon])
           .setVisible(false);
-        const root = this.scene.add.container(s.x, s.y, [selection, sprite, hpBg, hpFill, badge]);
+        const fortified = this.scene.add
+          .image(-c * 0.3, -c * 0.3, tex.icon("fortified"))
+          .setDisplaySize(c * 0.3, c * 0.3)
+          .setVisible(false);
+        const root = this.scene.add.container(s.x, s.y, [
+          selection,
+          sprite,
+          hpBg,
+          hpFill,
+          badge,
+          fortified,
+        ]);
         this.unitLayer.add(root);
         view = {
           root,
@@ -286,6 +299,7 @@ export class BoardView {
           hpFill,
           badge,
           badgeIcon,
+          fortified,
           selection,
           textureKey,
           itemId: null,
@@ -304,6 +318,7 @@ export class BoardView {
         if (u.itemId)
           view.badgeIcon.setTexture(tex.item(u.itemId)).setDisplaySize(c * 0.28, c * 0.28);
       }
+      view.fortified.setVisible(u.abilityActive);
       this.updateBar(view.hpFill, view.hp, u.hp, maxHp, c * 0.62);
       view.hp = u.hp;
       const selected = h.selectedUnitId === u.id;
@@ -398,6 +413,9 @@ export class BoardView {
         case "obstacleDestroyed":
           await this.animateObstacleDestroyed(e.obstacleId, before);
           break;
+        case "abilityUsed":
+          await this.animateAbility(e.unitId, before);
+          break;
         default:
           break;
       }
@@ -472,6 +490,44 @@ export class BoardView {
       ease: "Back.easeOut",
     });
     await wait(this.scene, 200);
+  }
+
+  private async animateAbility(unitId: string, before: GameState) {
+    const view = this.units.get(unitId);
+    const unit = before.units.find((u) => u.id === unitId);
+    if (!view || !unit) return;
+    const ability = before.content.classes[unit.classId]?.ability;
+    const shield = this.scene.add
+      .image(view.root.x, view.root.y, tex.icon("fortified"))
+      .setDisplaySize(this.cell * 0.9, this.cell * 0.9)
+      .setAlpha(0.9);
+    this.fxLayer.add(shield);
+    ring(this.scene, this.fxLayer, view.root.x, view.root.y, 0x38bdf8, 30, 500);
+    burst(this.scene, this.fxLayer, view.root.x, view.root.y, {
+      tint: [0x38bdf8, 0xffffff],
+      count: 14,
+      speed: 120,
+      scale: 0.35,
+    });
+    void floatText(
+      this.scene,
+      this.fxLayer,
+      view.root.x,
+      view.root.y - this.cell * 0.45,
+      ability?.name ?? "",
+      "#7dd3fc",
+      16,
+    );
+    await tween(this.scene, {
+      targets: shield,
+      scale: shield.scale * 0.33,
+      x: view.root.x - this.cell * 0.3,
+      y: view.root.y - this.cell * 0.3,
+      duration: 450,
+      delay: 150,
+      ease: "Cubic.easeIn",
+    });
+    shield.destroy();
   }
 
   private animateHeal(unitId: string, amount: number) {
@@ -631,11 +687,10 @@ export class BoardView {
     view.root.destroy();
   }
 
-  /** Effect played when a class card is given to a unit (customization). */
-  playAssign(unitId: string, classId: string, label: string) {
+  /** Effect played when a card is given to a unit (customization). */
+  playAssign(unitId: string, color: number, label: string) {
     const view = this.units.get(unitId);
     if (!view) return;
-    const color = classColor(classId);
     const base = (this.cell * 0.9) / view.sprite.width;
     this.scene.tweens.killTweensOf(view.sprite);
     view.sprite.setScale(base * 1.5);

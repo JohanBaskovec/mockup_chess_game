@@ -9,8 +9,8 @@
 
 Un jeu de stratégie au tour par tour inspiré des échecs, avec un thème militaire moderne
 (fusils à pompe, mitraillettes, snipers…). Deux joueurs s'affrontent sur un plateau en grille.
-Chaque unité a une **classe** (qui définit ses déplacements et ses PV) et peut porter
-**un objet** ramassé sur le plateau (arme, armure, kit de soin…).
+Chaque unité a une **classe** (qui définit ses déplacements, ses PV et une **capacité**) et peut
+porter **un objet** (arme, armure, kit de soin…), choisi pendant le draft ou ramassé sur le plateau.
 
 - Plateformes : **navigateur et mobile**.
 - Modes : **en ligne** (joueur contre joueur) et **contre une IA**.
@@ -18,9 +18,8 @@ Chaque unité a une **classe** (qui définit ses déplacements et ses PV) et peu
 
 ## Plateau
 
-- **17 colonnes** : chaque joueur a **1 leader au centre et 8 troupes de chaque côté**, soit
-  **17 unités par joueur**, alignées sur sa rangée de départ.
-- Hauteur : ❓ _Par défaut : 8 rangées._
+- **11 × 11 cases** : chaque joueur a **1 leader au centre et 5 troupes de chaque côté**, soit
+  **11 unités par joueur**, alignées sur sa rangée de départ. (Version précédente : 17 × 8.)
 - Une case peut être : vide, occupée par une unité, contenir un ou plusieurs objets au sol, ou être un
   **obstacle**.
 - **Obstacles** :
@@ -34,21 +33,36 @@ Chaque unité a une **classe** (qui définit ses déplacements et ses PV) et peu
 
 1. **Génération du plateau.** Les objets et les obstacles sont disposés aléatoirement à partir d'une
    **graine** (seed). ❓ _Par défaut : disposition symétrique (rotation de 180°) pour l'équité._
-2. **Draft des cartes de classe.** Chaque joueur choisit **10 cartes**. Les cartes choisies sont
-   **visibles par l'adversaire**.
-   - ❓ composition du pool. _Par défaut : un pool commun avec plusieurs exemplaires de chaque classe
-     (une même classe peut donc être prise plusieurs fois)._
+2. **Draft des cartes de classe et d'arme.** Les cartes choisies sont **visibles par l'adversaire**.
+   À chaque choix, le joueur prend au choix une carte de classe ou une carte d'arme, tant qu'il lui
+   reste des choix de ce type.
+   - ❓ nombre de cartes. _Par défaut : 6 cartes de classe et 4 cartes d'arme par joueur._
+   - ❓ composition du pool. _Par défaut : un pool commun avec plusieurs exemplaires de chaque carte
+     (3 de chaque classe ; 3 fusils à pompe, 2 snipers, 3 mitraillettes, 3 fusils d'assaut). Les kits
+     de soin ne se draftent pas._
+   - ❓ choisit-on librement le type de carte à chaque choix ? _Par défaut : oui, dans la limite des
+     quotas._
    - ❓ ordre des choix. _Par défaut : en serpent (J1, J2, J2, J1, J1, J2…). L'alternance simple est
      aussi disponible._
-3. **Personnalisation des unités.** Chaque joueur attribue ses 10 cartes à ses 16 troupes. Les troupes
-   sans carte gardent la **classe par défaut**. Les positions de départ sont fixes : choisir quelle
-   unité reçoit quelle carte revient à choisir où se trouve chaque classe sur la rangée de départ.
+3. **Personnalisation des unités.** Chaque joueur attribue ses cartes de classe à ses troupes et ses
+   cartes d'arme à ses unités (l'unité commence la partie en portant l'arme). Les troupes sans carte
+   gardent la **classe par défaut**. Les positions de départ sont fixes : choisir quelle unité reçoit
+   quelle carte revient à choisir où se trouve chaque classe sur la rangée de départ.
    - ❓ le leader peut-il recevoir une carte de classe ? _Par défaut : non._
-4. **Tours.** À chaque tour, le joueur actif joue **une seule unité**, qui peut **se déplacer puis
-   attaquer**.
-   - ❓ les deux sont-ils facultatifs ? Peut-on attaquer puis se déplacer ? _Par défaut : le déplacement
-     et l'attaque sont facultatifs mais dans cet ordre. Attaquer termine le tour. Après un
-     déplacement, le tour se termine tout seul si l'unité n'a aucune cible._
+   - ❓ le leader peut-il recevoir une carte d'arme ? _Par défaut : oui._
+4. **Tours et points d'action.** À chaque tour, le joueur actif dispose de **points d'action (PA)**
+   qu'il répartit entre **plusieurs unités**.
+   - ❓ nombre de PA. _Par défaut : 3 par tour, et 2 seulement au tout premier tour de la partie
+     (pour compenser l'avantage de jouer en premier)._
+   - Coûts : se déplacer **1 PA**, attaquer **1 PA**, utiliser un objet **1 PA**, capacité active : coût
+     indiqué sur la carte.
+   - ❓ limites par unité. _Par défaut : une unité se déplace **une fois** par tour (sauf capacité) et
+     attaque **une fois** par tour ; elle peut se déplacer puis attaquer, mais **plus se déplacer après
+     avoir attaqué**._
+   - Le tour se termine quand il n'y a plus de PA, ou quand le joueur appuie sur « Fin du tour » (il peut
+     toujours finir son tour plus tôt, y compris sans rien jouer). ❓ _Par défaut : les PA non utilisés
+     sont perdus._ Avec `autoEndTurn`, le tour se termine aussi tout seul quand plus aucune action
+     n'est possible.
 5. **Fin de partie** : voir [Conditions de victoire](#conditions-de-victoire).
 
 ## Unités
@@ -65,14 +79,36 @@ Chaque unité a une **classe** (qui définit ses déplacements et ses PV) et peu
 - **Leader** : une unité spéciale par joueur, à protéger. ❓ PV et déplacement (valeurs provisoires
   dans les données).
 
-### Classes
+### Classes et capacités
 
 Les classes sont définies dans `packages/content/data/classes.json`. **Les valeurs actuelles sont
 provisoires**, à remplacer par celles du game designer.
 
+Chaque classe a **une capacité**. Une capacité est **passive** (toujours active) ou **active** (on
+l'utilise pour des PA ; ses effets durent jusqu'au début du prochain tour de son camp et l'unité ne peut
+plus agir pendant ce tour). Les capacités sont des combinaisons d'effets génériques décrits dans les
+données (`defense`, `range`, `extraMoves`, `obstacleDamage`, `damageAfterMove`, `allyDamageAura`) :
+aucune n'est codée en dur.
+
+❓ Capacités proposées par défaut (à valider) :
+
+| Classe       | Capacité       | Effet                                                                           |
+| ------------ | -------------- | ------------------------------------------------------------------------------- |
+| Soldat       | Retranchement  | Active, 1 PA : +2 de défense jusqu'au prochain tour ; l'unité ne peut plus agir |
+| Leader       | Inspiration    | Les alliés adjacents infligent +1 dégât                                         |
+| Éclaireur    | Sprint         | Peut se déplacer deux fois par tour                                             |
+| Lourd        | Blindage       | Subit 1 dégât de moins (s'ajoute à l'armure)                                    |
+| Parachutiste | Assaut aérien  | +2 dégâts s'il s'est déplacé plus tôt dans le tour                              |
+| Ranger       | Tireur d'élite | +1 de portée maximale avec une arme (pas à mains nues)                          |
+| Assaut       | Brèche         | +3 dégâts contre les obstacles                                                  |
+
+Les bonus de dégâts ne s'appliquent que si l'attaque fait au moins 1 dégât de base. Au-delà de la portée
+normale d'une arme (bonus de portée), les dégâts sont ceux de la dernière tranche de distance.
+
 ## Objets
 
-Disposés aléatoirement en début de partie. Trois familles :
+Disposés aléatoirement en début de partie, ou choisis pendant le draft (armes). ❓ _Par défaut, au sol :
+2 fusils à pompe, 2 mitraillettes, 2 gilets, 2 armures lourdes, 4 kits de soin._ Trois familles :
 
 - **Armes** : donnent un type d'attaque (portée, zone, dégâts selon la distance).
 - **Armures** : réduisent les dégâts subis.
@@ -125,8 +161,8 @@ Un joueur gagne s'il :
 
 Un joueur peut aussi abandonner.
 
-❓ Égalité possible (limite de tours, aucun coup légal) ? _Par défaut : pas de limite de tours. Si un
-joueur n'a aucun coup légal, il passe son tour._
+❓ Égalité possible (limite de tours, aucun coup légal) ? _Par défaut : pas de limite de tours. Un
+joueur peut toujours finir son tour sans jouer._
 
 ## Information et hasard
 
@@ -139,15 +175,17 @@ joueur n'a aucun coup légal, il passe son tour._
 
 ## Récapitulatif des questions ouvertes
 
-1. Hauteur du plateau (8 ?).
+1. Taille du plateau : 11 × 11 retenu ; nombre et types d'obstacles et d'objets au sol ?
 2. Obstacles infranchissables ? Placement fixe ou aléatoire ? Nombre et types ?
 3. Disposition des objets : symétrique ou non ? Combien ?
-4. Draft : composition du pool, ordre des choix.
-5. Le leader peut-il recevoir une carte de classe ? Ses PV et son déplacement ?
-6. Tour : déplacement et attaque facultatifs ? Attaque avant déplacement possible ?
+4. Draft : nombre de cartes de classe et d'arme, composition du pool, ordre des choix.
+5. Le leader peut-il recevoir une carte de classe ? une carte d'arme ? Ses PV et son déplacement ?
+6. Points d'action : combien par tour (et au premier tour) ? Limites par unité ? Se déplacer après
+   avoir attaqué ? PA non utilisés perdus ?
 7. Ramassage sur les cases traversées ? Plusieurs objets sur une même case ?
 8. Kit de soin : immédiat ou conservé ? Munitions ?
 9. Les unités bloquent-elles les tirs ? Tir ami ?
 10. Formule de l'armure.
 11. Égalité / limite de tours.
 12. Liste des classes et des objets avec leurs valeurs (actuellement provisoires).
+13. Capacités des classes (proposition par défaut ci-dessus).

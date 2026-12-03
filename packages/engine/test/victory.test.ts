@@ -78,12 +78,6 @@ describe("victory", () => {
     expect(applyAction(s, { type: "resign", player: 0 }).winner).toBe(1);
 
     let limited = sandbox({ rules: { maxTurns: 1 } });
-    limited = applyAction(limited, {
-      type: "move",
-      player: 0,
-      unitId: "leader0",
-      to: { x: 8, y: 1 },
-    });
     limited = applyAction(limited, { type: "endTurn", player: 0 });
     expect(limited.phase).toBe("ended");
     expect(limited.winner).toBeNull();

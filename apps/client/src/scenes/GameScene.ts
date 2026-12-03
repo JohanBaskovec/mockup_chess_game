@@ -1,13 +1,23 @@
 import {
   type Action,
   type AttackOption,
+  actionPointsForTurn,
+  activityOf,
+  attackBonusOf,
+  type BoardIndex,
   buildIndex,
+  canAttack,
+  canMove,
+  canUseAbility,
   canUseItem,
   type GameEvent,
+  type GameState,
   getAttackOptions,
   getMoveTargets,
   getUnit,
   IllegalActionError,
+  maxRangeOf,
+  movesAllowed,
   type Pos,
   samePos,
   type Unit,
@@ -21,7 +31,7 @@ import { session } from "../session";
 import { COLORS, GAME_HEIGHT, GAME_WIDTH, playerName } from "../theme";
 import { addButton, addText } from "../ui";
 import { showBanner } from "./banner";
-import { BOARD_CELL, BOARD_X, BOARD_Y } from "./layout";
+import { BOARD_BOTTOM, BOARD_CELL, BOARD_X, BOARD_Y, SIDE_W, SIDE_X } from "./layout";
 
 const WIN_REASONS: Record<string, string> = {
   leaderKilled: "le leader adverse est mort",
@@ -30,7 +40,20 @@ const WIN_REASONS: Record<string, string> = {
   turnLimit: "limite de tours atteinte",
 };
 
-const PANEL_Y = 612;
+/** True when the unit can still do something useful this turn. */
+function canAct(state: GameState, unit: Unit, index: BoardIndex): boolean {
+  return (
+    (canMove(state, unit) && getMoveTargets(state, unit, index).length > 0) ||
+    (canAttack(state, unit) && getAttackOptions(state, unit, index).length > 0) ||
+    canUseItem(state, unit) ||
+    canUseAbility(state, unit)
+  );
+}
+
+const BOX_Y = 168;
+const BOX_H = 360;
+const BUTTONS_Y = 566;
+const FOOTER_Y = BOARD_BOTTOM - 28;
 
 export class GameScene extends Phaser.Scene {
   private board!: BoardView;
@@ -59,23 +82,19 @@ export class GameScene extends Phaser.Scene {
     showBanner(this, `${playerName(state.turn.player)} commence`, COLORS.player[state.turn.player]);
   }
 
-  /** The unit whose options are shown: the one that already moved, else the selection. */
   private focusUnit(): Unit | undefined {
-    const state = session().state;
-    const id = state.turn.activeUnitId ?? this.selectedId;
-    return id ? getUnit(state, id) : undefined;
+    return this.selectedId ? getUnit(session().state, this.selectedId) : undefined;
   }
 
-  /** Move targets and attacks of the focused unit, when it belongs to the player to act. */
+  /** Move targets and attacks of the selected unit, when it may use them now. */
   private options(): { moves: Pos[]; attacks: AttackOption[] } {
     const state = session().state;
     const unit = this.focusUnit();
-    if (!unit || state.phase !== "play" || unit.owner !== state.turn.player)
-      return { moves: [], attacks: [] };
+    if (!unit) return { moves: [], attacks: [] };
     const index = buildIndex(state);
     return {
-      moves: state.turn.activeUnitId ? [] : getMoveTargets(state, unit, index),
-      attacks: getAttackOptions(state, unit, index),
+      moves: canMove(state, unit) ? getMoveTargets(state, unit, index) : [],
+      attacks: canAttack(state, unit) ? getAttackOptions(state, unit, index) : [],
     };
   }
 
@@ -96,19 +115,11 @@ export class GameScene extends Phaser.Scene {
       return;
     }
     const clicked = state.units.find((u) => samePos(u.pos, pos));
-    this.inspectedObstacleId = null;
-    if (
-      state.turn.activeUnitId &&
-      clicked?.owner === player &&
-      clicked.id !== state.turn.activeUnitId
-    ) {
-      this.message = "Une seule unité par tour : attaque ou termine le tour.";
-    } else if (!state.turn.activeUnitId) {
-      this.selectedId = clicked?.id ?? null;
-      this.message = "";
-      if (!clicked)
-        this.inspectedObstacleId = state.obstacles.find((o) => samePos(o.pos, pos))?.id ?? null;
-    }
+    this.selectedId = clicked?.id ?? null;
+    this.inspectedObstacleId = clicked
+      ? null
+      : (state.obstacles.find((o) => samePos(o.pos, pos))?.id ?? null);
+    this.message = "";
     this.refresh();
   }
 
@@ -131,9 +142,12 @@ export class GameScene extends Phaser.Scene {
     await this.board.animate(events, before);
     this.busy = false;
     const state = s.state;
-    this.selectedId = state.turn.activeUnitId;
+    const turnEnded = events.some((e) => e.type === "turnEnded");
+    // Keep the unit selected while it can still act, so it can attack after moving.
+    const kept = this.selectedId ? getUnit(state, this.selectedId) : undefined;
+    if (turnEnded || !kept || !canAct(state, kept, buildIndex(state))) this.selectedId = null;
     this.refresh();
-    if (events.some((e) => e.type === "turnEnded") && state.phase === "play") {
+    if (turnEnded && state.phase === "play") {
       showBanner(
         this,
         `Tour de ${playerName(state.turn.player)}`,
@@ -142,244 +156,311 @@ export class GameScene extends Phaser.Scene {
     }
   }
 
+  private put<T extends Phaser.GameObjects.GameObject>(o: T): T {
+    this.ui.add(o);
+    return o;
+  }
+
   private refresh() {
-    const s = session();
-    const state = s.state;
+    const state = session().state;
     const { moves, attacks } = this.options();
     const focus = this.focusUnit();
+    const index = buildIndex(state);
+    const player = state.turn.player;
     this.board.render(state, {
       selectedUnitId: focus?.id ?? null,
       moveTargets: moves,
       attackOptions: attacks,
+      activeUnitIds:
+        state.phase === "play"
+          ? new Set(
+              state.units
+                .filter((u) => u.owner !== player || canAct(state, u, index))
+                .map((u) => u.id),
+            )
+          : undefined,
     });
 
     this.ui.removeAll(true);
-    const add = <T extends Phaser.GameObjects.GameObject>(o: T) => {
-      this.ui.add(o);
-      return o;
-    };
-
-    const player = state.turn.player;
+    const x0 = SIDE_X;
     if (state.phase === "play") {
-      const hint = state.turn.activeUnitId
-        ? "Attaque une cible (cadre rouge) ou termine le tour"
-        : "Touche une de tes unités, puis une case (déplacement) ou une cible (attaque)";
-      add(this.add.circle(GAME_WIDTH / 2 - 150, 18, 8, COLORS.player[player]));
-      add(
+      this.put(this.add.circle(x0 + 9, BOARD_Y + 14, 8, COLORS.player[player]));
+      this.put(
         addText(
           this,
-          GAME_WIDTH / 2,
-          18,
+          x0 + 26,
+          BOARD_Y + 14,
           `Tour ${state.turn.number} — ${playerName(player)}`,
-          24,
+          22,
           COLORS.playerText[player],
           true,
-        ).setOrigin(0.5),
+        ).setOrigin(0, 0.5),
       );
-      add(addText(this, GAME_WIDTH / 2, 46, hint, 15, COLORS.muted).setOrigin(0.5));
+      this.drawActionPoints(state, x0, BOARD_Y + 52);
+      const hint = focus
+        ? focus.owner === player
+          ? "Touche une case bleue pour te déplacer, un cadre rouge pour attaquer."
+          : "Unité adverse."
+        : "Touche une de tes unités. Tu peux en jouer plusieurs tant qu'il te reste des points d'action.";
+      this.put(addText(this, x0, BOARD_Y + 82, hint, 14, COLORS.muted).setWordWrapWidth(SIDE_W));
     }
-    if (this.message)
-      add(addText(this, GAME_WIDTH / 2, 70, this.message, 15, "#fde68a").setOrigin(0.5));
+    if (this.message) {
+      this.put(
+        addText(this, x0, BOARD_Y + 120, this.message, 14, "#fde68a").setWordWrapWidth(SIDE_W),
+      );
+    }
 
-    this.drawPanel(focus);
+    this.drawInfoBox(focus);
+    this.drawButtons(focus);
     if (state.phase === "ended") this.showGameOver();
   }
 
-  private drawPanel(focus: Unit | undefined) {
+  private drawActionPoints(state: GameState, x: number, y: number) {
+    const total = Math.max(actionPointsForTurn(state, state.turn.number), state.turn.actionPoints);
+    this.put(addText(this, x, y, "Points d'action", 16, COLORS.text, true).setOrigin(0, 0.5));
+    for (let i = 0; i < total; i++) {
+      const filled = i < state.turn.actionPoints;
+      this.put(
+        this.add
+          .image(x + 150 + i * 30, y, tex.icon(filled ? "bolt" : "boltEmpty"))
+          .setDisplaySize(26, 26),
+      );
+    }
+  }
+
+  private drawInfoBox(focus: Unit | undefined) {
     const state = session().state;
-    const add = <T extends Phaser.GameObjects.GameObject>(o: T) => {
-      this.ui.add(o);
-      return o;
-    };
-    const g = add(this.add.graphics());
+    const x0 = SIDE_X;
+    const g = this.put(this.add.graphics());
     g.fillStyle(COLORS.panel, 1);
-    g.fillRect(0, PANEL_Y, GAME_WIDTH, GAME_HEIGHT - PANEL_Y);
-    g.fillStyle(0xffffff, 0.06);
-    g.fillRect(0, PANEL_Y, GAME_WIDTH, 2);
+    g.fillRoundedRect(x0, BOX_Y, SIDE_W, BOX_H, 12);
+    g.lineStyle(2, COLORS.panelBorder, 1);
+    g.strokeRoundedRect(x0, BOX_Y, SIDE_W, BOX_H, 12);
 
     const obstacle = this.inspectedObstacleId
       ? state.obstacles.find((o) => o.id === this.inspectedObstacleId)
       : undefined;
     if (focus) {
-      const unitClass = state.content.classes[focus.classId];
-      const maxHp = unitClass?.maxHp ?? focus.hp;
-      // Portrait.
-      add(
-        this.add
-          .circle(58, PANEL_Y + 54, 40, classColor(focus.classId), 0.35)
-          .setStrokeStyle(2, classColor(focus.classId)),
-      );
-      add(
-        this.add
-          .image(58, PANEL_Y + 54, tex.unit(focus.classId, focus.owner, focus.isLeader))
-          .setDisplaySize(70, 70),
-      );
-      add(
-        addText(
-          this,
-          112,
-          PANEL_Y + 14,
-          `${unitClass?.name ?? focus.classId}${focus.isLeader ? " — Leader" : ""}`,
-          20,
-          COLORS.playerText[focus.owner],
-          true,
-        ),
-      );
-      // HP bar with heart.
-      add(this.add.image(124, PANEL_Y + 56, tex.icon("heart")).setDisplaySize(22, 22));
-      add(this.add.rectangle(142, PANEL_Y + 56, 160, 12, 0x000000, 0.6).setOrigin(0, 0.5));
-      const ratio = Math.max(0, focus.hp / maxHp);
-      add(
-        this.add
-          .rectangle(
-            143,
-            PANEL_Y + 56,
-            158 * ratio,
-            10,
-            ratio > 0.5 ? 0x4ade80 : ratio > 0.25 ? 0xfacc15 : 0xf87171,
-          )
-          .setOrigin(0, 0.5),
-      );
-      add(
-        addText(this, 310, PANEL_Y + 56, `${focus.hp}/${maxHp}`, 16, COLORS.text, true).setOrigin(
-          0,
-          0.5,
-        ),
-      );
-      add(this.add.image(124, PANEL_Y + 88, tex.icon("boot")).setDisplaySize(20, 20));
-      add(
-        addText(
-          this,
-          142,
-          PANEL_Y + 88,
-          unitClass ? describeMovement(unitClass) : "?",
-          14,
-          COLORS.muted,
-        ).setOrigin(0, 0.5),
-      );
-
-      // Item and weapon.
-      const weapon = weaponOf(state, focus);
-      const item = focus.itemId ? state.content.items[focus.itemId] : undefined;
-      const ix = 470;
-      add(
-        this.add
-          .circle(ix, PANEL_Y + 54, 34, COLORS.itemBg, item ? 1 : 0.35)
-          .setStrokeStyle(2, COLORS.itemBorder, item ? 1 : 0.3),
-      );
-      add(
-        this.add
-          .image(ix, PANEL_Y + 54, tex.item(item?.id ?? weapon.id))
-          .setDisplaySize(50, 50)
-          .setAlpha(item ? 1 : 0.5),
-      );
-      add(
-        addText(
-          this,
-          ix + 46,
-          PANEL_Y + 16,
-          item ? item.name : "Aucun objet",
-          18,
-          item ? "#fde047" : COLORS.muted,
-          true,
-        ),
-      );
-      if (item) add(addText(this, ix + 46, PANEL_Y + 42, describeItem(item), 14, COLORS.text));
-      const a = weapon.attack;
-      const range = a.minRange === a.maxRange ? `${a.maxRange}` : `${a.minRange}–${a.maxRange}`;
-      const wy = PANEL_Y + 78;
-      add(
-        addText(this, ix + 46, wy, `Attaque : ${weapon.name}`, 14, COLORS.muted).setOrigin(0, 0.5),
-      );
-      add(this.add.image(ix + 230, wy, tex.icon("range")).setDisplaySize(18, 18));
-      add(addText(this, ix + 244, wy, range, 14, COLORS.text, true).setOrigin(0, 0.5));
-      add(this.add.image(ix + 290, wy, tex.icon("damage")).setDisplaySize(20, 20));
-      add(
-        addText(
-          this,
-          ix + 304,
-          wy,
-          a.damage.map((d) => d.amount).join("/"),
-          14,
-          COLORS.text,
-          true,
-        ).setOrigin(0, 0.5),
-      );
+      this.drawUnitInfo(state, focus);
     } else if (obstacle) {
       const type = state.content.obstacles[obstacle.typeId];
-      add(this.add.image(58, PANEL_Y + 54, tex.obstacle(obstacle.typeId)).setDisplaySize(64, 64));
-      add(addText(this, 112, PANEL_Y + 22, type?.name ?? obstacle.typeId, 20, COLORS.text, true));
-      add(
+      this.put(
+        this.add.image(x0 + 54, BOX_Y + 54, tex.obstacle(obstacle.typeId)).setDisplaySize(64, 64),
+      );
+      this.put(
+        addText(this, x0 + 104, BOX_Y + 24, type?.name ?? obstacle.typeId, 20, COLORS.text, true),
+      );
+      this.put(
         addText(
           this,
-          112,
-          PANEL_Y + 54,
+          x0 + 104,
+          BOX_Y + 56,
           `${obstacle.hp}/${type?.maxHp ?? "?"} PV · bloque les tirs · peut être détruit`,
-          15,
+          14,
           COLORS.muted,
         ),
       );
     } else {
-      add(
+      this.put(
         addText(
           this,
-          24,
-          PANEL_Y + 54,
-          "Touche une unité ou un obstacle pour voir ses infos.",
+          x0 + SIDE_W / 2,
+          BOX_Y + BOX_H / 2,
+          "Touche une unité ou un obstacle\npour voir ses infos.",
           17,
           COLORS.muted,
-        ).setOrigin(0, 0.5),
+        )
+          .setOrigin(0.5)
+          .setAlign("center"),
       );
     }
+  }
 
+  private drawUnitInfo(state: GameState, focus: Unit) {
+    const x0 = SIDE_X + 16;
+    const unitClass = state.content.classes[focus.classId];
+    const maxHp = unitClass?.maxHp ?? focus.hp;
+    const accent = classColor(focus.classId);
+    let y = BOX_Y + 18;
+
+    // Portrait, name, HP.
+    this.put(this.add.circle(x0 + 36, y + 36, 36, accent, 0.35).setStrokeStyle(2, accent));
+    this.put(
+      this.add
+        .image(x0 + 36, y + 36, tex.unit(focus.classId, focus.owner, focus.isLeader))
+        .setDisplaySize(64, 64),
+    );
+    this.put(
+      addText(
+        this,
+        x0 + 86,
+        y,
+        `${unitClass?.name ?? focus.classId}${focus.isLeader ? " — Leader" : ""}`,
+        20,
+        COLORS.playerText[focus.owner],
+        true,
+      ),
+    );
+    const barY = y + 40;
+    this.put(this.add.image(x0 + 96, barY, tex.icon("heart")).setDisplaySize(20, 20));
+    this.put(this.add.rectangle(x0 + 112, barY, 160, 12, 0x000000, 0.6).setOrigin(0, 0.5));
+    const ratio = Math.max(0, focus.hp / maxHp);
+    this.put(
+      this.add
+        .rectangle(
+          x0 + 113,
+          barY,
+          158 * ratio,
+          10,
+          ratio > 0.5 ? 0x4ade80 : ratio > 0.25 ? 0xfacc15 : 0xf87171,
+        )
+        .setOrigin(0, 0.5),
+    );
+    this.put(
+      addText(this, x0 + 282, barY, `${focus.hp}/${maxHp}`, 15, COLORS.text, true).setOrigin(
+        0,
+        0.5,
+      ),
+    );
+    this.put(this.add.image(x0 + 96, y + 64, tex.icon("boot")).setDisplaySize(18, 18));
+    this.put(
+      addText(
+        this,
+        x0 + 112,
+        y + 64,
+        unitClass ? describeMovement(unitClass) : "?",
+        13,
+        COLORS.muted,
+      ).setOrigin(0, 0.5),
+    );
+
+    // What the unit did this turn.
+    y += 92;
+    if (state.phase === "play" && focus.owner === state.turn.player) {
+      const a = activityOf(state, focus);
+      const parts = [`déplacements ${a.moves}/${movesAllowed(state, focus)}`];
+      parts.push(a.attacked ? "a attaqué" : "peut attaquer");
+      if (a.usedAbility) parts.push("capacité utilisée");
+      this.put(addText(this, x0, y, `Ce tour : ${parts.join(" · ")}`, 13, "#cbd5e1"));
+      y += 22;
+    }
+
+    // Ability.
+    if (unitClass) {
+      const ability = unitClass.ability;
+      this.put(this.add.image(x0 + 9, y + 9, tex.icon("star")).setDisplaySize(18, 18));
+      const cost = ability.kind === "active" ? ` · capacité active (${ability.apCost} PA)` : "";
+      this.put(addText(this, x0 + 26, y, `${ability.name}${cost}`, 15, "#fde68a", true));
+      const desc = addText(this, x0 + 26, y + 21, ability.description, 13, COLORS.muted);
+      this.put(desc.setWordWrapWidth(SIDE_W - 60));
+      y += 26 + desc.height;
+      if (focus.abilityActive) {
+        this.put(this.add.image(x0 + 35, y + 8, tex.icon("fortified")).setDisplaySize(18, 18));
+        this.put(
+          addText(this, x0 + 50, y, "Actif jusqu'au prochain tour de son camp", 13, "#7dd3fc"),
+        );
+        y += 22;
+      }
+    }
+
+    // Item and weapon.
+    y += 10;
+    const weapon = weaponOf(state, focus);
+    const item = focus.itemId ? state.content.items[focus.itemId] : undefined;
+    this.put(
+      this.add
+        .circle(x0 + 30, y + 30, 28, COLORS.itemBg, item ? 1 : 0.35)
+        .setStrokeStyle(2, COLORS.itemBorder, item ? 1 : 0.3),
+    );
+    this.put(
+      this.add
+        .image(x0 + 30, y + 30, tex.item(item?.id ?? weapon.id))
+        .setDisplaySize(42, 42)
+        .setAlpha(item ? 1 : 0.5),
+    );
+    this.put(
+      addText(
+        this,
+        x0 + 72,
+        y + 4,
+        item ? item.name : "Aucun objet",
+        17,
+        item ? "#fde047" : COLORS.muted,
+        true,
+      ),
+    );
+    if (item) this.put(addText(this, x0 + 72, y + 28, describeItem(item), 13, COLORS.text));
+    const at = weapon.attack;
+    const max = maxRangeOf(state, focus);
+    const range = at.minRange === max ? `${max}` : `${at.minRange}–${max}`;
+    const bonus = attackBonusOf(state, focus);
+    const wy = y + 76;
+    this.put(addText(this, x0, wy, `Attaque : ${weapon.name}`, 14, COLORS.muted).setOrigin(0, 0.5));
+    this.put(this.add.image(x0 + 250, wy, tex.icon("range")).setDisplaySize(18, 18));
+    this.put(addText(this, x0 + 264, wy, range, 14, COLORS.text, true).setOrigin(0, 0.5));
+    this.put(this.add.image(x0 + 320, wy, tex.icon("damage")).setDisplaySize(20, 20));
+    this.put(
+      addText(
+        this,
+        x0 + 334,
+        wy,
+        `${at.damage.map((d) => d.amount).join("/")}${bonus > 0 ? ` (+${bonus})` : ""}`,
+        14,
+        bonus > 0 ? "#86efac" : COLORS.text,
+        true,
+      ).setOrigin(0, 0.5),
+    );
+  }
+
+  private drawButtons(focus: Unit | undefined) {
+    const state = session().state;
     if (state.phase !== "play") return;
     const player = state.turn.player;
-    const active = state.turn.activeUnitId ? getUnit(state, state.turn.activeUnitId) : undefined;
-    if (active && canUseItem(state, active)) {
-      add(
+    const x0 = SIDE_X;
+    const half = SIDE_W / 2 - 6;
+    if (focus && canUseAbility(state, focus)) {
+      const ability = state.content.classes[focus.classId]?.ability;
+      this.put(
         addButton(
           this,
-          930,
-          PANEL_Y + 54,
-          "Utiliser l'objet",
-          () => !this.busy && void this.apply({ type: "useItem", player, unitId: active.id }),
-          {
-            width: 180,
-            height: 52,
-            fontSize: 17,
-            color: 0x7c3aed,
-          },
+          x0 + half / 2,
+          BUTTONS_Y,
+          `${ability?.name ?? "Capacité"} (${ability?.kind === "active" ? ability.apCost : 1} PA)`,
+          () => !this.busy && void this.apply({ type: "useAbility", player, unitId: focus.id }),
+          { width: half, height: 50, fontSize: 16, color: 0x0369a1 },
         ),
       );
     }
-    add(
+    if (focus && canUseItem(state, focus)) {
+      this.put(
+        addButton(
+          this,
+          x0 + SIDE_W - half / 2,
+          BUTTONS_Y,
+          "Utiliser l'objet (1 PA)",
+          () => !this.busy && void this.apply({ type: "useItem", player, unitId: focus.id }),
+          { width: half, height: 50, fontSize: 16, color: 0x7c3aed },
+        ),
+      );
+    }
+    this.put(
       addButton(
         this,
-        1100,
-        PANEL_Y + 54,
+        x0 + (SIDE_W - 110) / 2,
+        FOOTER_Y,
         "Fin du tour",
         () => !this.busy && void this.apply({ type: "endTurn", player }),
-        {
-          width: 160,
-          height: 52,
-          fontSize: 20,
-          enabled: state.turn.activeUnitId !== null,
-        },
+        { width: SIDE_W - 122, height: 56, fontSize: 21 },
       ),
     );
-    add(
+    this.put(
       addButton(
         this,
-        1229,
-        PANEL_Y + 54,
+        x0 + SIDE_W - 52,
+        FOOTER_Y,
         "Abandon",
         () => !this.busy && void this.apply({ type: "resign", player }),
-        {
-          width: 86,
-          height: 52,
-          fontSize: 14,
-          color: 0x7f1d1d,
-        },
+        { width: 104, height: 56, fontSize: 15, color: 0x7f1d1d },
       ),
     );
   }

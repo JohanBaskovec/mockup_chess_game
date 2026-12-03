@@ -1,33 +1,64 @@
 {
   "board": {
-    "width": 17,
-    "height": 8,
+    "width": 11,
+    "height": 11,
     "symmetric": true,
     "obstacleFreeRows": 1,
     "obstacles": [
-      { "typeId": "crate", "count": 6 },
-      { "typeId": "sandbags", "count": 4 },
-      { "typeId": "wall", "count": 4 }
+      {
+        "typeId": "crate",
+        "count": 4
+      },
+      {
+        "typeId": "sandbags",
+        "count": 4
+      },
+      {
+        "typeId": "wall",
+        "count": 2
+      }
     ],
     "items": [
-      { "itemId": "shotgun", "count": 4 },
-      { "itemId": "sniper", "count": 2 },
-      { "itemId": "smg", "count": 4 },
-      { "itemId": "rifle", "count": 2 },
-      { "itemId": "vest", "count": 2 },
-      { "itemId": "heavy-armor", "count": 2 },
-      { "itemId": "medkit", "count": 4 }
+      {
+        "itemId": "shotgun",
+        "count": 2
+      },
+      {
+        "itemId": "smg",
+        "count": 2
+      },
+      {
+        "itemId": "vest",
+        "count": 2
+      },
+      {
+        "itemId": "heavy-armor",
+        "count": 2
+      },
+      {
+        "itemId": "medkit",
+        "count": 4
+      }
     ]
   },
   "draft": {
-    "cardsPerPlayer": 10,
+    "classCardsPerPlayer": 6,
+    "itemCardsPerPlayer": 4,
     "pickOrder": "snake",
     "pool": {
-      "scout": 5,
-      "heavy": 5,
-      "paratrooper": 5,
-      "ranger": 5,
-      "assault": 5
+      "classes": {
+        "scout": 3,
+        "heavy": 3,
+        "paratrooper": 3,
+        "ranger": 3,
+        "assault": 3
+      },
+      "items": {
+        "shotgun": 3,
+        "sniper": 2,
+        "smg": 3,
+        "rifle": 3
+      }
     }
   },
   "rules": {
@@ -35,6 +66,9 @@
     "leaderClassId": "leader",
     "unarmedWeaponId": "fists",
     "leaderCanTakeClass": false,
+    "leaderCanTakeItem": true,
+    "actionPointsPerTurn": 3,
+    "firstTurnActionPoints": 2,
     "friendlyFire": false,
     "unitsBlockLineOfSight": true,
     "minDamage": 1,

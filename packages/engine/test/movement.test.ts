@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { applyAction, type GameState, getMoveTargets } from "../src";
-import { sandbox, sortPos, unit } from "./helpers";
+import { applyAction, createGame, type GameState, getLegalActions, getMoveTargets } from "../src";
+import { emptyRuleset, sandbox, sortPos, unit } from "./helpers";
 
 describe("movement", () => {
   it("moves a trooper one cell in every direction", () => {
@@ -77,28 +77,55 @@ describe("movement", () => {
     ).toThrow(/Not your unit/);
   });
 
-  it("allows a single unit per turn, moving at most once", () => {
+  it("cannot move a unit twice in a turn (unless an ability allows it)", () => {
     let s = sandbox({
       units: [
         { id: "a", owner: 0, pos: { x: 3, y: 3 } },
-        { id: "c", owner: 0, pos: { x: 1, y: 1 } },
+        { id: "fast", owner: 0, pos: { x: 12, y: 3 }, classId: "scout" },
       ],
     });
     s = applyAction(s, { type: "move", player: 0, unitId: "a", to: { x: 4, y: 3 } });
-    expect(s.turn.activeUnitId).toBe("a");
+    expect(s.turn.activity.a).toEqual({ moves: 1, attacked: false, usedAbility: false });
     expect(() =>
       applyAction(s, { type: "move", player: 0, unitId: "a", to: { x: 5, y: 3 } }),
-    ).toThrow(/already moved/);
-    expect(() =>
-      applyAction(s, { type: "move", player: 0, unitId: "c", to: { x: 2, y: 2 } }),
-    ).toThrow(/Another unit/);
-    s = applyAction(s, { type: "endTurn", player: 0 });
-    expect(s.turn).toEqual({ player: 1, number: 2, activeUnitId: null });
+    ).toThrow(/cannot move/);
+    s = applyAction(s, { type: "move", player: 0, unitId: "fast", to: { x: 12, y: 5 } });
+    expect(s.turn.player).toBe(0);
+    s = applyAction(s, { type: "move", player: 0, unitId: "fast", to: { x: 12, y: 6 } });
+    expect(s.turn.player).toBe(1);
   });
 
-  it("cannot end the turn without playing", () => {
+  it("spends one action point per move and ends the turn at zero", () => {
+    let s = sandbox({
+      units: [
+        { id: "a", owner: 0, pos: { x: 3, y: 3 } },
+        { id: "b", owner: 0, pos: { x: 6, y: 3 } },
+        { id: "c", owner: 0, pos: { x: 9, y: 3 } },
+        { id: "d", owner: 0, pos: { x: 12, y: 3 } },
+      ],
+    });
+    expect(s.turn.actionPoints).toBe(3);
+    s = applyAction(s, { type: "move", player: 0, unitId: "a", to: { x: 3, y: 4 } });
+    s = applyAction(s, { type: "move", player: 0, unitId: "b", to: { x: 6, y: 4 } });
+    expect(s.turn).toMatchObject({ player: 0, actionPoints: 1 });
+    s = applyAction(s, { type: "move", player: 0, unitId: "c", to: { x: 9, y: 4 } });
+    expect(s.turn).toEqual({ player: 1, number: 2, actionPoints: 3, activity: {} });
+  });
+
+  it("gives fewer action points on the very first turn", () => {
+    let s = createGame(1, { ruleset: emptyRuleset() });
+    expect(s.turn.actionPoints).toBe(2);
+    s = { ...s, phase: "play" };
+    s = applyAction(s, { type: "endTurn", player: 0 });
+    expect(s.turn.actionPoints).toBe(3);
+  });
+
+  it("can always end the turn early", () => {
     const s = sandbox({ units: [{ id: "a", owner: 0, pos: { x: 3, y: 3 } }] });
-    expect(() => applyAction(s, { type: "endTurn", player: 0 })).toThrow(/must play/);
+    const after = applyAction(s, { type: "endTurn", player: 0 });
+    expect(after.turn.player).toBe(1);
+    expect(getLegalActions(s, 0)).toContainEqual({ type: "endTurn", player: 0 });
+    expect(() => applyAction(after, { type: "endTurn", player: 0 })).toThrow(/Not your turn/);
   });
 });
 
@@ -162,6 +189,6 @@ describe("items", () => {
     expect(unit(s, "a")).toMatchObject({ hp: 2, itemId: "medkit" });
     s = applyAction(s, { type: "useItem", player: 0, unitId: "a" });
     expect(unit(s, "a")).toMatchObject({ hp: 6, itemId: null });
-    expect(s.turn.player).toBe(1);
+    expect(s.turn.actionPoints).toBe(1);
   });
 });

@@ -63,22 +63,46 @@ export function parseRuleset(raw: unknown, content: Content): Ruleset {
   if (content.items[rules.unarmedWeaponId]?.kind !== "weapon") {
     errors.push(`unarmedWeaponId "${rules.unarmedWeaponId}" is not a weapon`);
   }
-  let poolSize = 0;
-  for (const [classId, count] of Object.entries(draft.pool)) {
+  const classSlots = board.width - (rules.leaderCanTakeClass ? 0 : 1);
+  const itemSlots = board.width - (rules.leaderCanTakeItem ? 0 : 1);
+  let classPool = 0;
+  for (const [classId, count] of Object.entries(draft.pool.classes)) {
     if (!content.classes[classId]) errors.push(`unknown class "${classId}" in draft pool`);
     if (classId === rules.defaultClassId || classId === rules.leaderClassId) {
       errors.push(`class "${classId}" cannot be in the draft pool`);
     }
-    poolSize += count;
+    classPool += count;
   }
-  if (poolSize < draft.cardsPerPlayer * 2) {
-    errors.push(`draft pool has ${poolSize} cards, needs at least ${draft.cardsPerPlayer * 2}`);
+  let itemPool = 0;
+  for (const [itemId, count] of Object.entries(draft.pool.items)) {
+    const item = content.items[itemId];
+    if (!item) errors.push(`unknown item "${itemId}" in draft pool`);
+    else if (item.kind === "consumable") errors.push(`consumable "${itemId}" cannot be drafted`);
+    if (itemId === rules.unarmedWeaponId) errors.push(`"${itemId}" cannot be drafted`);
+    itemPool += count;
   }
-  const troopsPerPlayer = board.width - 1;
-  if (draft.cardsPerPlayer > troopsPerPlayer) {
+  if (classPool < draft.classCardsPerPlayer * 2) {
     errors.push(
-      `cardsPerPlayer (${draft.cardsPerPlayer}) exceeds troops per player (${troopsPerPlayer})`,
+      `draft pool has ${classPool} class cards, needs at least ${draft.classCardsPerPlayer * 2}`,
     );
+  }
+  if (itemPool < draft.itemCardsPerPlayer * 2) {
+    errors.push(
+      `draft pool has ${itemPool} item cards, needs at least ${draft.itemCardsPerPlayer * 2}`,
+    );
+  }
+  if (draft.classCardsPerPlayer > classSlots) {
+    errors.push(
+      `classCardsPerPlayer (${draft.classCardsPerPlayer}) exceeds units that can take one (${classSlots})`,
+    );
+  }
+  if (draft.itemCardsPerPlayer > itemSlots) {
+    errors.push(
+      `itemCardsPerPlayer (${draft.itemCardsPerPlayer}) exceeds units that can take one (${itemSlots})`,
+    );
+  }
+  if (rules.firstTurnActionPoints > rules.actionPointsPerTurn) {
+    errors.push("firstTurnActionPoints cannot exceed actionPointsPerTurn");
   }
   for (const { typeId } of board.obstacles) {
     if (!content.obstacles[typeId]) errors.push(`unknown obstacle type "${typeId}"`);

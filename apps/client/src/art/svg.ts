@@ -171,6 +171,10 @@ export const ICONS: Record<string, string> = {
   damage: `<polygon points="50,4 60,34 92,22 70,48 96,66 62,66 58,96 44,70 16,90 28,60 4,44 36,38" fill="#fb923c" stroke="#7c2d12" stroke-width="4" stroke-linejoin="round"/>`,
   shield: emblemBody("heavy", "#93c5fd"),
   boot: `<path d="M30 8 H58 V52 L88 64 Q94 68 92 78 V88 H14 V70 L28 60 Z" fill="#cbd5e1" stroke="#334155" stroke-width="5" stroke-linejoin="round"/>`,
+  star: `<polygon points="50,4 62,36 96,38 69,59 79,93 50,74 21,93 31,59 4,38 38,36" fill="#facc15" stroke="#854d0e" stroke-width="5" stroke-linejoin="round"/>`,
+  bolt: `<polygon points="58,4 18,56 46,56 38,96 82,40 54,40 64,4" fill="#fde047" stroke="#854d0e" stroke-width="5" stroke-linejoin="round"/>`,
+  boltEmpty: `<polygon points="58,4 18,56 46,56 38,96 82,40 54,40 64,4" fill="#334155" stroke="#64748b" stroke-width="5" stroke-linejoin="round"/>`,
+  fortified: `<path d="M50 6 L88 20 V48 C88 72 70 88 50 96 C30 88 12 72 12 48 V20 Z" fill="#38bdf8" stroke="#0c4a6e" stroke-width="7"/><path d="M34 50 L46 62 L68 38" fill="none" stroke="#ffffff" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>`,
 };
 
 export const FX: Record<string, string> = {

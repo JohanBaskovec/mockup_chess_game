@@ -3,7 +3,8 @@
 Jeu de stratégie au tour par tour inspiré des échecs, au thème militaire moderne. Navigateur et mobile,
 multijoueur en ligne et contre une IA. Hébergé sur Cloudflare.
 
-**Statut : prototype jouable en local à deux joueurs (moteur + draft + personnalisation + partie).**
+**Statut : prototype jouable en local à deux joueurs (moteur + draft classes/armes + personnalisation +
+partie à points d'action, capacités de classe, plateau 11 × 11).**
 À venir : IA, multijoueur en ligne (voir la feuille de route dans `docs/architecture.md`).
 
 ## Documentation de référence
@@ -33,9 +34,10 @@ apps/server        Worker Cloudflare (config : wrangler.jsonc à la racine) : se
 ```
 
 Moteur (`packages/engine/src`) : `types.ts` (état, actions, événements), `setup.ts` (`createGame`),
-`queries.ts` (déplacements, attaques, ligne de vue), `actions.ts` (`applyAction`), `legal.ts`
+`queries.ts` (déplacements, attaques, ligne de vue, points d'action, effets des capacités), `actions.ts`
+(`applyAction`), `legal.ts`
 (`getLegalActions`, `replay`). Les tests utilisent `test/helpers.ts` (`sandbox()` crée une partie avec
-seulement les unités, obstacles et objets voulus).
+seulement les unités, obstacles et objets voulus, sur un plateau 17 × 8 : leaders en (8, 0) et (8, 7)).
 
 Règles configurables : `packages/content/data/ruleset.json`. Valeurs de classes et d'objets
 **provisoires** : `classes.json`, `items.json`, `obstacles.json`.

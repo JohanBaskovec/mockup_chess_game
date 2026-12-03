@@ -16,15 +16,16 @@ export function autoDraft(session: LocalSession) {
   }
 }
 
-/** Gives every remaining class card of `player` to a random troop. */
+/** Gives every remaining class card of `player` to a random troop, and item cards to random units. */
 export function autoAssign(session: LocalSession, player: PlayerId) {
+  const unitOf = (id: string) => session.state.units.find((u) => u.id === id);
   for (;;) {
     const options = getLegalActions(session.state, player).filter(
       (a) =>
-        a.type === "assignClass" &&
-        a.classId !== null &&
-        session.state.units.find((u) => u.id === a.unitId)?.classId ===
-          session.state.ruleset.rules.defaultClassId,
+        (a.type === "assignClass" &&
+          a.classId !== null &&
+          unitOf(a.unitId)?.classId === session.state.ruleset.rules.defaultClassId) ||
+        (a.type === "assignItem" && a.itemId !== null && unitOf(a.unitId)?.itemId === null),
     );
     const choice = random(options);
     if (!choice) return;

@@ -5,7 +5,25 @@
     "shortName": "S",
     "description": "Classe par défaut : une case dans toutes les directions.",
     "maxHp": 6,
-    "movement": [{ "kind": "slide", "directions": "all", "maxDistance": 1 }]
+    "movement": [
+      {
+        "kind": "slide",
+        "directions": "all",
+        "maxDistance": 1
+      }
+    ],
+    "ability": {
+      "kind": "active",
+      "name": "Retranchement",
+      "description": "Se met à couvert : +2 de défense jusqu'à ton prochain tour. L'unité ne peut plus agir ce tour.",
+      "apCost": 1,
+      "effects": [
+        {
+          "kind": "defense",
+          "amount": 2
+        }
+      ]
+    }
   },
   {
     "id": "leader",
@@ -13,7 +31,25 @@
     "shortName": "L",
     "description": "À protéger. Gagne en atteignant la case de départ du leader adverse.",
     "maxHp": 8,
-    "movement": [{ "kind": "slide", "directions": "all", "maxDistance": 1 }]
+    "movement": [
+      {
+        "kind": "slide",
+        "directions": "all",
+        "maxDistance": 1
+      }
+    ],
+    "ability": {
+      "kind": "passive",
+      "name": "Inspiration",
+      "description": "Les alliés adjacents infligent +1 dégât.",
+      "effects": [
+        {
+          "kind": "allyDamageAura",
+          "radius": 1,
+          "amount": 1
+        }
+      ]
+    }
   },
   {
     "id": "scout",
@@ -21,7 +57,24 @@
     "shortName": "Ec",
     "description": "Rapide mais fragile : jusqu'à 3 cases dans toutes les directions.",
     "maxHp": 4,
-    "movement": [{ "kind": "slide", "directions": "all", "maxDistance": 3 }]
+    "movement": [
+      {
+        "kind": "slide",
+        "directions": "all",
+        "maxDistance": 3
+      }
+    ],
+    "ability": {
+      "kind": "passive",
+      "name": "Sprint",
+      "description": "Peut se déplacer deux fois par tour.",
+      "effects": [
+        {
+          "kind": "extraMoves",
+          "amount": 1
+        }
+      ]
+    }
   },
   {
     "id": "heavy",
@@ -29,7 +82,24 @@
     "shortName": "Lo",
     "description": "Très résistant mais lent : une case en ligne droite (pas en diagonale).",
     "maxHp": 10,
-    "movement": [{ "kind": "slide", "directions": "orthogonal", "maxDistance": 1 }]
+    "movement": [
+      {
+        "kind": "slide",
+        "directions": "orthogonal",
+        "maxDistance": 1
+      }
+    ],
+    "ability": {
+      "kind": "passive",
+      "name": "Blindage",
+      "description": "Subit 1 dégât de moins, en plus de l'armure.",
+      "effects": [
+        {
+          "kind": "defense",
+          "amount": 1
+        }
+      ]
+    }
   },
   {
     "id": "paratrooper",
@@ -42,7 +112,18 @@
         "kind": "jump",
         "offsets": [[1, 2], [2, 1], [2, -1], [1, -2], [-1, -2], [-2, -1], [-2, 1], [-1, 2]]
       }
-    ]
+    ],
+    "ability": {
+      "kind": "passive",
+      "name": "Assaut aérien",
+      "description": "+2 dégâts s'il s'est déplacé ce tour.",
+      "effects": [
+        {
+          "kind": "damageAfterMove",
+          "amount": 2
+        }
+      ]
+    }
   },
   {
     "id": "ranger",
@@ -51,9 +132,28 @@
     "description": "Jusqu'à 3 cases en diagonale, ou une case en ligne droite.",
     "maxHp": 6,
     "movement": [
-      { "kind": "slide", "directions": "diagonal", "maxDistance": 3 },
-      { "kind": "slide", "directions": "orthogonal", "maxDistance": 1 }
-    ]
+      {
+        "kind": "slide",
+        "directions": "diagonal",
+        "maxDistance": 3
+      },
+      {
+        "kind": "slide",
+        "directions": "orthogonal",
+        "maxDistance": 1
+      }
+    ],
+    "ability": {
+      "kind": "passive",
+      "name": "Tireur d'élite",
+      "description": "+1 de portée avec une arme.",
+      "effects": [
+        {
+          "kind": "range",
+          "amount": 1
+        }
+      ]
+    }
   },
   {
     "id": "assault",
@@ -62,8 +162,27 @@
     "description": "Fonce vers l'avant : jusqu'à 4 cases tout droit vers l'ennemi, une case sinon.",
     "maxHp": 7,
     "movement": [
-      { "kind": "slide", "directions": [[0, 1]], "maxDistance": 4 },
-      { "kind": "slide", "directions": "all", "maxDistance": 1 }
-    ]
+      {
+        "kind": "slide",
+        "directions": [[0, 1]],
+        "maxDistance": 4
+      },
+      {
+        "kind": "slide",
+        "directions": "all",
+        "maxDistance": 1
+      }
+    ],
+    "ability": {
+      "kind": "passive",
+      "name": "Brèche",
+      "description": "+3 dégâts contre les obstacles.",
+      "effects": [
+        {
+          "kind": "obstacleDamage",
+          "amount": 3
+        }
+      ]
+    }
   }
 ]
