@@ -17,6 +17,9 @@ importers:
       vitest:
         specifier: ^5.1.2
         version: 5.1.2(vite@8.4.1(esbuild@0.28.2))
+      wrangler:
+        specifier: ^4.171.0
+        version: 4.171.0(@cloudflare/workers-types@5.20261202.1)(vitest@5.1.2(vite@8.4.1(esbuild@0.28.2)))
 
   apps/client:
     dependencies:
@@ -39,9 +42,6 @@ importers:
       '@cloudflare/workers-types':
         specifier: ^5.20261202.1
         version: 5.20261202.1
-      wrangler:
-        specifier: ^4.171.0
-        version: 4.171.0(@cloudflare/workers-types@5.20261202.1)(vitest@5.1.2(vite@8.4.1(esbuild@0.28.2)))
 
   packages/content:
     dependencies:

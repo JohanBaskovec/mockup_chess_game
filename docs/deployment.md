@@ -6,7 +6,8 @@ Le jeu est déployé comme **un seul Worker Cloudflare** (`apps/server`) qui ser
 - l'API sous `/api/*` (pour l'instant seulement `/api/health`) ;
 - plus tard, les Durable Objects du multijoueur.
 
-Configuration : `apps/server/wrangler.jsonc`. Script : `scripts/deploy.sh`.
+Configuration : `wrangler.jsonc` à la racine du dépôt (pour que les commandes par défaut de
+Cloudflare marchent telles quelles). Code du Worker : `apps/server/src`. Script : `scripts/deploy.sh`.
 
 ## Production et previews
 
@@ -41,15 +42,15 @@ secret à gérer côté GitHub.
    connecter GitHub et choisir le dépôt `mockup_chess_game`.
 2. Remplir la configuration :
 
-| Champ                                | Valeur                                                                               |
-| ------------------------------------ | ------------------------------------------------------------------------------------ |
-| Project name                         | `mockup-chess-game` (doit être identique à `name` dans `apps/server/wrangler.jsonc`) |
-| Production branch                    | `main`                                                                               |
-| Root directory                       | `/` (racine du dépôt : c'est là que se trouvent `pnpm-lock.yaml` et le workspace)    |
-| Build command                        | `pnpm build`                                                                         |
-| Deploy command                       | `pnpm --filter server exec wrangler deploy`                                          |
-| Builds for non-production branches   | activé                                                                               |
-| Non-production branch deploy command | `SKIP_CHECKS=1 SKIP_BUILD=1 scripts/deploy.sh preview`                               |
+| Champ                                | Valeur                                                                            |
+| ------------------------------------ | --------------------------------------------------------------------------------- |
+| Project name                         | `mockup-chess-game` (doit être identique à `name` dans `wrangler.jsonc`)          |
+| Production branch                    | `main`                                                                            |
+| Root directory                       | `/` (racine du dépôt : c'est là que se trouvent `pnpm-lock.yaml` et le workspace) |
+| Build command                        | `pnpm build`                                                                      |
+| Deploy command                       | `npx wrangler deploy` (la valeur par défaut)                                      |
+| Builds for non-production branches   | activé                                                                            |
+| Non-production branch deploy command | `SKIP_CHECKS=1 SKIP_BUILD=1 scripts/deploy.sh preview`                            |
 
 3. Sauvegarder : le premier build se lance et crée le Worker.
 
@@ -63,7 +64,7 @@ d'où `SKIP_CHECKS=1`.
 - que la variable `WORKERS_CI_BRANCH` est bien fournie (sinon, le script prend la branche git
   courante) ;
 - que `wrangler preview` (open beta) fonctionne dans Workers Builds. Sinon, remettre la commande par
-  défaut `npx wrangler versions upload` avec `--config apps/server/wrangler.jsonc`, et ajouter
+  défaut `npx wrangler versions upload`, et ajouter
   `"preview_urls": true` dans `wrangler.jsonc`. Ce sont alors les anciennes « Preview URLs », qui ne
   marcheront plus une fois les Durable Objects ajoutés.
 
@@ -75,7 +76,7 @@ Les previews ne sont pas supprimées automatiquement quand une branche est suppr
 Utile pour tester une preview sans pousser de code.
 
 1. `pnpm install`
-2. `pnpm --filter server exec wrangler login` (ouvre le navigateur)
+2. `pnpm exec wrangler login` (ouvre le navigateur)
 3. `pnpm deploy:preview` ou `pnpm deploy:production`
 
 ## Domaine personnalisé (plus tard)

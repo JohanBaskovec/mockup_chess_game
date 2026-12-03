@@ -6,7 +6,7 @@
 #   scripts/deploy.sh preview [name]         Create/update a Worker Preview (default name: current git branch)
 #   scripts/deploy.sh delete-preview [name]  Delete a Worker Preview (default name: current git branch)
 #
-# Authentication: run `pnpm --filter server exec wrangler login` once on your machine.
+# Authentication: run `pnpm exec wrangler login` once on your machine.
 # In Cloudflare Workers Builds, authentication is automatic and the branch name comes from
 # WORKERS_CI_BRANCH.
 # SKIP_CHECKS=1 skips lint, typecheck and tests; SKIP_BUILD=1 skips the client build.
@@ -47,7 +47,7 @@ build() {
 }
 
 wrangler() {
-  pnpm --filter server exec wrangler "$@"
+  pnpm exec wrangler "$@"
 }
 
 commit_message() {

@@ -28,7 +28,7 @@ packages/engine    règles pures (aucune dépendance à Phaser, au DOM ou au ré
 apps/client        Phaser + Vite (scènes dans src/scenes, plateau dans src/BoardView.ts)
 packages/ai        (à venir) IA minimax / alpha-beta, dépend de engine
 packages/protocol  (à venir) types des messages client <-> serveur
-apps/server        Worker Cloudflare (wrangler.jsonc) : sert le client + /api ; Durable Objects à venir
+apps/server        Worker Cloudflare (config : wrangler.jsonc à la racine) : sert le client + /api ; Durable Objects à venir
 ```
 
 Moteur (`packages/engine/src`) : `types.ts` (état, actions, événements), `setup.ts` (`createGame`),

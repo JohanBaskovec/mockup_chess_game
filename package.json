@@ -17,11 +17,12 @@
     "deploy:production": "scripts/deploy.sh production",
     "deploy:preview": "scripts/deploy.sh preview",
     "deploy:delete-preview": "scripts/deploy.sh delete-preview",
-    "dev:worker": "pnpm build && pnpm --filter server dev"
+    "dev:worker": "pnpm build && wrangler dev"
   },
   "devDependencies": {
     "@biomejs/biome": "^2.6.10",
     "typescript": "^7.0.2",
-    "vitest": "^5.1.2"
+    "vitest": "^5.1.2",
+    "wrangler": "^4.171.0"
   }
 }

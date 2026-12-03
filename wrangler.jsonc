@@ -2,13 +2,13 @@
   "$schema": "node_modules/wrangler/config-schema.json",
   // Worker name: the production URL is https://<name>.<your-subdomain>.workers.dev
   "name": "mockup-chess-game",
-  "main": "src/index.ts",
+  "main": "apps/server/src/index.ts",
   "compatibility_date": "2026-12-01",
 
   // The Phaser client, built by `pnpm build` into apps/client/dist.
   // Requests go straight to the static files, except /api/* which runs the Worker.
   "assets": {
-    "directory": "../client/dist",
+    "directory": "apps/client/dist",
     "binding": "ASSETS",
     "not_found_handling": "single-page-application",
     "run_worker_first": ["/api/*"]
