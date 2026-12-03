@@ -11,6 +11,7 @@ import {
 } from "@game/engine";
 import * as Phaser from "phaser";
 import { classColor } from "../art/textures";
+import { sfx } from "../audio";
 import { BoardView } from "../BoardView";
 import { createClassChip, createItemChip, ITEM_COLOR } from "../cards";
 import { OnlineSession } from "../online";
@@ -236,6 +237,7 @@ export class CustomizationScene extends Phaser.Scene {
         if (!chip.enabled) return;
         node.setInteractive({ useHandCursor: true });
         node.on("pointerup", () => {
+          sfx.play("select");
           this.selected = chip.sel;
           this.refresh();
         });
@@ -339,6 +341,7 @@ export class CustomizationScene extends Phaser.Scene {
   private confirm() {
     const s = session();
     s.apply({ type: "confirmCustomization", player: this.player() });
+    sfx.play("confirm");
     if (s.state.phase === "play") {
       this.scene.start("game");
       return;

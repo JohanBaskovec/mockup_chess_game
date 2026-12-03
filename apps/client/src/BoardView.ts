@@ -1,7 +1,8 @@
 import type { AttackOption, GameEvent, GameState, PlayerId, Pos } from "@game/engine";
-import { leaderStart } from "@game/engine";
+import { leaderStart, weaponOf } from "@game/engine";
 import type * as Phaser from "phaser";
 import { tex } from "./art/textures";
+import { obstacleSounds, sfx, weaponSound } from "./audio";
 import { burst, flash, floatText, ring, shake, tween, wait } from "./fx";
 import { COLORS, FONT } from "./theme";
 
@@ -409,7 +410,7 @@ export class BoardView {
           if (e.amount > 0) this.animateHeal(e.unitId, e.amount);
           break;
         case "attacked":
-          await this.animateAttack(e.unitId, e.hits);
+          await this.animateAttack(e.unitId, e.hits, before);
           break;
         case "unitKilled":
           await this.animateDeath(e.unitId, before);
@@ -430,6 +431,7 @@ export class BoardView {
     const view = this.units.get(unitId);
     if (!view) return;
     const s = this.toScreen(to);
+    sfx.play("step", { vary: 0.08, volume: 0.8 });
     await tween(this.scene, {
       targets: view.root,
       x: s.x,
@@ -450,6 +452,7 @@ export class BoardView {
     const view = this.units.get(unitId);
     if (!view) return;
     const name = before.content.items[itemId]?.name ?? itemId;
+    sfx.play("pickup");
     const ground = [...this.items.entries()].find(
       ([, v]) =>
         v.itemId === itemId &&
@@ -501,6 +504,7 @@ export class BoardView {
     const unit = before.units.find((u) => u.id === unitId);
     if (!view || !unit) return;
     const ability = before.content.classes[unit.classId]?.ability;
+    sfx.play("ability");
     const shield = this.scene.add
       .image(view.root.x, view.root.y, tex.icon("fortified"))
       .setDisplaySize(this.cell * 0.9, this.cell * 0.9)
@@ -537,6 +541,7 @@ export class BoardView {
   private animateHeal(unitId: string, amount: number) {
     const view = this.units.get(unitId);
     if (!view) return;
+    sfx.play("heal");
     ring(this.scene, this.fxLayer, view.root.x, view.root.y, 0x4ade80, 28);
     burst(this.scene, this.fxLayer, view.root.x, view.root.y, {
       tint: 0x4ade80,
@@ -559,9 +564,12 @@ export class BoardView {
   private async animateAttack(
     unitId: string,
     hits: { kind: "unit" | "obstacle"; id: string; pos: Pos; damage: number }[],
+    before: GameState,
   ) {
     const attacker = this.units.get(unitId);
     if (!attacker) return;
+    const unit = before.units.find((u) => u.id === unitId);
+    if (unit) sfx.play(weaponSound(before.content, weaponOf(before, unit).id), { vary: 0.05 });
     const from = { x: attacker.root.x, y: attacker.root.y };
     const first = hits[0];
     if (first) {
@@ -620,6 +628,12 @@ export class BoardView {
           "#f87171",
           26,
         );
+        if (hit.kind === "unit") {
+          sfx.play("hit", { vary: 0.08 });
+        } else {
+          const typeId = before.obstacles.find((o) => o.id === hit.id)?.typeId ?? "";
+          sfx.play(obstacleSounds(typeId).hit, { vary: 0.08 });
+        }
         if (!target) return;
         flash(this.scene, target.sprite, hit.kind === "unit" ? 0xff3b3b : 0xffffff);
         await shake(this.scene, target.root, hit.kind === "unit" ? 6 : 3);
@@ -633,6 +647,7 @@ export class BoardView {
     if (!view) return;
     this.units.delete(unitId);
     const owner: PlayerId = before.units.find((u) => u.id === unitId)?.owner ?? 0;
+    sfx.play("death");
     burst(this.scene, this.fxLayer, view.root.x, view.root.y, {
       texture: "smoke",
       count: 10,
@@ -665,6 +680,7 @@ export class BoardView {
     if (!view) return;
     this.obstacles.delete(obstacleId);
     const typeId = before.obstacles.find((o) => o.id === obstacleId)?.typeId ?? "";
+    sfx.play(obstacleSounds(typeId).destroyed);
     burst(this.scene, this.fxLayer, view.root.x, view.root.y, {
       texture: "debris",
       tint: COLORS.obstacle[typeId] ?? 0x94a3b8,
@@ -695,6 +711,7 @@ export class BoardView {
   playAssign(unitId: string, color: number, label: string) {
     const view = this.units.get(unitId);
     if (!view) return;
+    sfx.play("assign", { vary: 0.06 });
     const base = (this.cell * 0.9) / view.sprite.width;
     this.scene.tweens.killTweensOf(view.sprite);
     view.sprite.setScale(base * 1.5);

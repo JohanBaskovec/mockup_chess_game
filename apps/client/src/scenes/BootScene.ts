@@ -15,6 +15,7 @@ export class BootScene extends Phaser.Scene {
     addText(this, GAME_WIDTH / 2, GAME_HEIGHT / 2, "Chargement…", 24, COLORS.muted).setOrigin(0.5);
     registerTextures(this, defaultContent)
       .then(() => {
+        this.scene.launch("sound-toggle");
         // A shared link (?game=CODE) opens the online game directly.
         const code = new URLSearchParams(location.search).get("game")?.toUpperCase();
         if (code && isGameCode(code)) this.scene.start("lobby", { code });

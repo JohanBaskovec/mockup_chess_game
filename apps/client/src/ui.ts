@@ -1,4 +1,5 @@
 import type * as Phaser from "phaser";
+import { sfx } from "./audio";
 import { COLORS, FONT } from "./theme";
 
 export interface ButtonOptions {
@@ -38,6 +39,7 @@ export function addButton(
     container.on("pointerout", () => bg.setAlpha(1));
     container.on("pointerup", () => {
       bg.setAlpha(1);
+      sfx.play("click");
       onClick();
     });
   } else {

@@ -25,6 +25,7 @@ import {
 } from "@game/engine";
 import * as Phaser from "phaser";
 import { classColor, tex } from "../art/textures";
+import { sfx } from "../audio";
 import { BoardView } from "../BoardView";
 import { describeItem, describeMovement } from "../describe";
 import { wait } from "../fx";
@@ -63,6 +64,7 @@ export class GameScene extends Phaser.Scene {
   /** An obstacle tapped for information. */
   private inspectedObstacleId: string | null = null;
   private message = "";
+  private endSoundPlayed = false;
   /** True while effects play: input is ignored. */
   private busy = false;
   /** True during the AI's turn (thinking and playing). */
@@ -96,8 +98,10 @@ export class GameScene extends Phaser.Scene {
     this.message = "";
     this.busy = false;
     this.remoteTurn = false;
+    this.endSoundPlayed = false;
     this.refresh();
     showBanner(this, `${playerName(state.turn.player)} commence`, COLORS.player[state.turn.player]);
+    this.playTurnSound();
   }
 
   private focusUnit(): Unit | undefined {
@@ -137,6 +141,7 @@ export class GameScene extends Phaser.Scene {
     this.inspectedObstacleId = clicked
       ? null
       : (state.obstacles.find((o) => samePos(o.pos, pos))?.id ?? null);
+    if (this.selectedId || this.inspectedObstacleId) sfx.play("select");
     this.message = "";
     this.refresh();
   }
@@ -151,6 +156,7 @@ export class GameScene extends Phaser.Scene {
     } catch (e) {
       if (!(e instanceof IllegalActionError)) throw e;
       this.message = `Action impossible : ${e.message}`;
+      sfx.play("error");
       this.refresh();
       return false;
     }
@@ -172,8 +178,16 @@ export class GameScene extends Phaser.Scene {
         `Tour de ${playerName(state.turn.player)}`,
         COLORS.player[state.turn.player],
       );
+      this.playTurnSound();
     }
     return true;
+  }
+
+  /** A chime when the player on this screen gets the turn, a softer note otherwise. */
+  private playTurnSound() {
+    const s = session();
+    const local = !s.isRemote(s.state.turn.player);
+    sfx.play(local ? "yourTurn" : "otherTurn", { delay: 0.25 });
   }
 
   /** Starts the remote player's turn (AI or online opponent) when it is theirs. */
@@ -535,6 +549,12 @@ export class GameScene extends Phaser.Scene {
 
   private showGameOver() {
     const state = session().state;
+    if (!this.endSoundPlayed) {
+      this.endSoundPlayed = true;
+      // Defeat when the winner plays elsewhere (AI or online opponent); victory otherwise.
+      const lost = state.winner === null || session().isRemote(state.winner);
+      sfx.play(lost ? "defeat" : "victory", { delay: 0.3 });
+    }
     const add = <T extends Phaser.GameObjects.GameObject>(o: T) => {
       this.ui.add(o);
       return o;

@@ -1,4 +1,5 @@
 import * as Phaser from "phaser";
+import { sfx } from "../audio";
 import { OnlineSession } from "../online";
 import { session, setSession } from "../session";
 import { COLORS, GAME_HEIGHT, GAME_WIDTH, playerName } from "../theme";
@@ -46,6 +47,7 @@ export class LobbyScene extends Phaser.Scene {
     if (!(s instanceof OnlineSession)) return;
     const started = s.state.phase !== "draft" || s.state.draft.picksMade > 0;
     if ((s.connected[0] && s.connected[1]) || started || s.seat === null) {
+      sfx.play("join");
       const scene =
         s.state.phase === "draft"
           ? "draft"

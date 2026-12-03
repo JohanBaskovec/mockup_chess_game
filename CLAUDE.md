@@ -29,7 +29,7 @@ packages/content   données de jeu (data/*.json) + schémas Zod (src/schemas.ts)
 packages/engine    règles pures (aucune dépendance à Phaser, au DOM ou au réseau)
 apps/client        Phaser + Vite : scènes (src/scenes), plateau + effets (src/BoardView.ts, src/fx.ts), IA en Web Worker (src/ai),
                    cartes (src/cards.ts), dessins SVG et clés de texture (src/art/),
-                   session locale ou en ligne (src/session.ts, src/online.ts)
+                   session locale ou en ligne (src/session.ts, src/online.ts), sons synthétisés (src/audio)
 packages/ai        IA : recherche en faisceau par tour + réponse adverse (src/search.ts, evaluate.ts)
 packages/protocol  messages client <-> serveur (schémas Zod), codes de partie
 apps/server        Worker Cloudflare (config : wrangler.jsonc à la racine) : sert le client + /api ;

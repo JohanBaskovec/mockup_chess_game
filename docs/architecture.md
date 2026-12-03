@@ -188,7 +188,7 @@ Coordonnées : `x` de 0 à `largeur - 1` (colonnes), `y` de 0 à `hauteur - 1` (
    3b. ✅ **Points d'action, armes dans le draft, plateau 11 × 11, une capacité par classe.**
 4. ✅ **IA** (recherche en faisceau par tour + anticipation de la réponse), trois niveaux.
 5. ✅ **Multijoueur en ligne** (Durable Objects), parties privées par code ou lien.
-6. Finitions : animations, sons, PWA, matchmaking.
+6. Finitions : ✅ animations, ✅ sons (synthétisés), musique, PWA, matchmaking.
 
 ## État actuel
 
@@ -210,6 +210,14 @@ Coordonnées : `x` de 0 à `largeur - 1` (colonnes), `y` de 0 à `hauteur - 1` (
 - **Effets** : `BoardView` garde un sprite par unité, obstacle et objet, et joue les événements du
   moteur (`GameEvent`) avant d'afficher le nouvel état : déplacement, ramassage, soin, tir et
   dégâts, mort, destruction d'obstacle. Les helpers sont dans `apps/client/src/fx.ts`.
+- **Sons** (`apps/client/src/audio`) : tous les sons sont **synthétisés** au premier usage (oscillateurs
+  et bruit filtré, `synth.ts` ; recettes dans `sounds.ts`) puis joués avec la Web Audio API. Aucun
+  fichier audio à charger ni de licence à gérer. Les navigateurs n'autorisent le son qu'après un
+  toucher ou un clic : le contexte audio démarre au premier geste. Le son d'une arme dépend de son id,
+  sinon il est déduit de sa façon de tirer (portée, dispersion), et celui d'un obstacle de sa matière :
+  une nouvelle arme ou un nouvel obstacle a donc un son sans code. Le bouton en haut à droite coupe le
+  son (choix gardé dans le `localStorage`). Le système audio de Phaser est désactivé. De vrais
+  enregistrements pourront remplacer les sons synthétisés sous les mêmes clés.
 - En développement (`pnpm dev`), `window.__debug` donne accès à la partie (`session()`) et au jeu
   Phaser, pour préparer des situations de test depuis la console.
 - Le client garde sa partie dans une `Session` (`apps/client/src/session.ts`) : `LocalSession` (deux

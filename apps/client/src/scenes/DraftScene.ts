@@ -7,6 +7,7 @@ import {
   picksPerPlayer,
 } from "@game/engine";
 import * as Phaser from "phaser";
+import { sfx } from "../audio";
 import { CARD_W, createClassCard, createClassChip, createItemCard, createItemChip } from "../cards";
 import { burst, tween } from "../fx";
 import { session } from "../session";
@@ -220,6 +221,7 @@ export class DraftScene extends Phaser.Scene {
     this.busy = true;
     const s = session();
     s.apply({ type: "draftPick", player, kind, id });
+    sfx.play("card", { vary: 0.05 });
     const index = tokens(s.state.draft.hands[player]).findIndex(
       (t) => t.kind === kind && t.id === id,
     );
