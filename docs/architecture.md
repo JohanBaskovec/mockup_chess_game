@@ -127,9 +127,13 @@ Coordonnées : `x` de 0 à `largeur - 1` (colonnes), `y` de 0 à `hauteur - 1` (
 
 ## Déploiement
 
-- Tout sur Cloudflare via Wrangler : un Worker (assets statiques du client + API + Durable Objects).
-- Environnements : `preview` (par branche) et `production`.
-- CI (GitHub Actions) : lint, vérification des types, tests, build ; déploiement sur `main`.
+- Tout sur Cloudflare via Wrangler : un seul Worker (`apps/server`) qui sert les assets statiques du
+  client, l'API et, plus tard, les Durable Objects.
+- **Production** : `wrangler deploy`. **Previews** : Worker Previews (`wrangler preview`, open beta),
+  une par branche.
+- CI (GitHub Actions) : `ci.yml` (lint, types, tests, build) et `deploy.yml` (production sur `main`,
+  preview sur les autres branches, suppression de la preview avec la branche).
+- Détails et mise en place : `docs/deployment.md`.
 
 ## Feuille de route
 
@@ -142,8 +146,8 @@ Coordonnées : `x` de 0 à `largeur - 1` (colonnes), `y` de 0 à `hauteur - 1` (
 
 ## État actuel
 
-- Existe : `packages/content`, `packages/engine`, `apps/client`. À venir : `packages/ai`,
-  `packages/protocol`, `apps/server`.
+- Existe : `packages/content`, `packages/engine`, `apps/client`, `apps/server` (Worker minimal :
+  assets + `/api/health`). À venir : `packages/ai`, `packages/protocol`, le multijoueur dans `apps/server`.
 - Les packages du workspace sont consommés directement en TypeScript (champ `exports` vers
   `src/index.ts`) : pas d'étape de build intermédiaire, Vite et Vitest compilent à la volée.
 - Les écrans (menu, draft, personnalisation, partie) sont faits en Phaser. Les formulaires HTML

@@ -1,0 +1,27 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  // Worker name: the production URL is https://<name>.<your-subdomain>.workers.dev
+  "name": "mockup-chess-game",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+
+  // The Phaser client, built by `pnpm build` into apps/client/dist.
+  // Requests go straight to the static files, except /api/* which runs the Worker.
+  "assets": {
+    "directory": "../client/dist",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*"]
+  },
+
+  "observability": { "enabled": true },
+
+  // Production values. `vars` and bindings are not inherited by previews.
+  "vars": { "ENVIRONMENT": "production" },
+
+  // Worker Previews (`wrangler preview`): one preview per git branch.
+  // Bindings added later (Durable Objects, KV, D1...) must also be declared here.
+  "previews": {
+    "vars": { "ENVIRONMENT": "preview" }
+  }
+}

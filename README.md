@@ -28,4 +28,5 @@ même réseau).
 
 - [Game design](docs/game-design.md) : règles et questions ouvertes
 - [Architecture technique](docs/architecture.md) : stack, structure, feuille de route
+- [Déploiement](docs/deployment.md) : Cloudflare, production et previews
 - Données de jeu modifiables sans toucher au code : `packages/content/data/`

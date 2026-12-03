@@ -11,6 +11,7 @@ multijoueur en ligne et contre une IA. Hébergé sur Cloudflare.
 - `docs/game-design.md` : règles du jeu et **questions ouvertes (❓)**. Ne jamais inventer une règle
   marquée ❓ : demander, ou la rendre configurable et le signaler.
 - `docs/architecture.md` : stack, structure du dépôt, principes du moteur, serveur, IA, feuille de route.
+- `docs/deployment.md` : déploiement Cloudflare (production, previews, CI).
 
 Mettre ces documents à jour quand une règle ou une décision technique change.
 
@@ -27,7 +28,7 @@ packages/engine    règles pures (aucune dépendance à Phaser, au DOM ou au ré
 apps/client        Phaser + Vite (scènes dans src/scenes, plateau dans src/BoardView.ts)
 packages/ai        (à venir) IA minimax / alpha-beta, dépend de engine
 packages/protocol  (à venir) types des messages client <-> serveur
-apps/server        (à venir) Worker Cloudflare + Durable Object GameRoom
+apps/server        Worker Cloudflare (wrangler.jsonc) : sert le client + /api ; Durable Objects à venir
 ```
 
 Moteur (`packages/engine/src`) : `types.ts` (état, actions, événements), `setup.ts` (`createGame`),
@@ -69,6 +70,12 @@ pnpm test         # Vitest (tous les packages)
 pnpm typecheck    # tsc dans chaque package
 pnpm lint         # Biome ; `pnpm format` corrige
 pnpm build        # build du client (apps/client/dist)
+pnpm dev:worker   # build + Worker en local (wrangler dev) sur http://localhost:8787
+pnpm deploy:production       # déploiement Cloudflare (voir docs/deployment.md)
+pnpm deploy:preview          # Worker Preview de la branche courante
 ```
+
+`pnpm deploy` est une commande intégrée de pnpm : toujours utiliser `pnpm deploy:production`.
+Toute binding ou `var` ajoutée dans `wrangler.jsonc` doit aussi être déclarée dans le bloc `previews`.
 
 Avant de commiter : `pnpm lint && pnpm typecheck && pnpm test` doivent passer (c'est ce que vérifie la CI).

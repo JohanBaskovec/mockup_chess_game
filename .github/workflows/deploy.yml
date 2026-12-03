@@ -1,0 +1,56 @@
+name: Deploy
+
+# Production on every push to main, a Worker Preview for every other branch,
+# and the preview is deleted when its branch is deleted.
+# Disabled until the repository variable CLOUDFLARE_ACCOUNT_ID and the secret
+# CLOUDFLARE_API_TOKEN are set (see docs/deployment.md).
+
+on:
+  push:
+  delete:
+
+concurrency:
+  group: deploy-${{ github.event.ref }}
+  cancel-in-progress: true
+
+env:
+  CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+  CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+  WRANGLER_SEND_METRICS: "false"
+
+jobs:
+  deploy:
+    if: github.event_name == 'push' && vars.CLOUDFLARE_ACCOUNT_ID != ''
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Deploy production
+        if: github.ref == 'refs/heads/main'
+        run: scripts/deploy.sh production
+      - name: Deploy preview
+        if: github.ref != 'refs/heads/main' && startsWith(github.ref, 'refs/heads/')
+        env:
+          BRANCH: ${{ github.ref_name }}
+        run: scripts/deploy.sh preview "$BRANCH"
+
+  delete-preview:
+    if: github.event_name == 'delete' && github.event.ref_type == 'branch' && vars.CLOUDFLARE_ACCOUNT_ID != ''
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Delete preview
+        env:
+          BRANCH: ${{ github.event.ref }}
+        run: scripts/deploy.sh delete-preview "$BRANCH"
