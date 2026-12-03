@@ -3,8 +3,8 @@
 Jeu de stratégie au tour par tour inspiré des échecs, au thème militaire moderne. Navigateur et mobile,
 multijoueur en ligne et contre une IA. Hébergé sur Cloudflare.
 
-**Statut : phase de conception, pas encore de code.** Ne pas lancer de scaffolding ni écrire de code
-sans demande explicite.
+**Statut : prototype jouable en local à deux joueurs (moteur + draft + personnalisation + partie).**
+À venir : IA, multijoueur en ligne (voir la feuille de route dans `docs/architecture.md`).
 
 ## Documentation de référence
 
@@ -16,19 +16,27 @@ Mettre ces documents à jour quand une règle ou une décision technique change.
 
 ## Stack
 
-TypeScript strict · pnpm workspaces · Phaser + Vite (client) · Cloudflare Workers + Durable Objects
-(multijoueur) · Zod (données et messages) · Vitest.
+TypeScript 7 strict · pnpm workspaces · Phaser 4 + Vite (client) · Cloudflare Workers + Durable Objects
+(multijoueur) · Zod 4 (données et messages) · Vitest · Biome (lint + format).
 
-## Structure prévue
+## Structure
 
 ```
+packages/content   données de jeu (data/*.json) + schémas Zod (src/schemas.ts)
 packages/engine    règles pures (aucune dépendance à Phaser, au DOM ou au réseau)
-packages/content   données de jeu JSON + schémas Zod
-packages/ai        IA minimax / alpha-beta, dépend de engine
-packages/protocol  types des messages client <-> serveur
-apps/client        Phaser + Vite
-apps/server        Worker Cloudflare + Durable Object GameRoom
+apps/client        Phaser + Vite (scènes dans src/scenes, plateau dans src/BoardView.ts)
+packages/ai        (à venir) IA minimax / alpha-beta, dépend de engine
+packages/protocol  (à venir) types des messages client <-> serveur
+apps/server        (à venir) Worker Cloudflare + Durable Object GameRoom
 ```
+
+Moteur (`packages/engine/src`) : `types.ts` (état, actions, événements), `setup.ts` (`createGame`),
+`queries.ts` (déplacements, attaques, ligne de vue), `actions.ts` (`applyAction`), `legal.ts`
+(`getLegalActions`, `replay`). Les tests utilisent `test/helpers.ts` (`sandbox()` crée une partie avec
+seulement les unités, obstacles et objets voulus).
+
+Règles configurables : `packages/content/data/ruleset.json`. Valeurs de classes et d'objets
+**provisoires** : `classes.json`, `items.json`, `obstacles.json`.
 
 ## Règles d'architecture (à respecter)
 
@@ -54,5 +62,13 @@ apps/server        Worker Cloudflare + Durable Object GameRoom
 
 ## Commandes
 
-À définir au scaffolding (prévu : `pnpm install`, `pnpm test`, `pnpm typecheck`, `pnpm lint`,
-`pnpm dev` pour le client, `pnpm --filter server dev` avec Wrangler). Mettre à jour cette section à ce moment-là.
+```
+pnpm install
+pnpm dev          # client sur http://localhost:5173
+pnpm test         # Vitest (tous les packages)
+pnpm typecheck    # tsc dans chaque package
+pnpm lint         # Biome ; `pnpm format` corrige
+pnpm build        # build du client (apps/client/dist)
+```
+
+Avant de commiter : `pnpm lint && pnpm typecheck && pnpm test` doivent passer (c'est ce que vérifie la CI).

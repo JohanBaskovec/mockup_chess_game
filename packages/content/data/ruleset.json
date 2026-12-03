@@ -1,0 +1,44 @@
+{
+  "board": {
+    "width": 17,
+    "height": 8,
+    "symmetric": true,
+    "obstacleFreeRows": 1,
+    "obstacles": [
+      { "typeId": "crate", "count": 6 },
+      { "typeId": "sandbags", "count": 4 },
+      { "typeId": "wall", "count": 4 }
+    ],
+    "items": [
+      { "itemId": "shotgun", "count": 4 },
+      { "itemId": "sniper", "count": 2 },
+      { "itemId": "smg", "count": 4 },
+      { "itemId": "rifle", "count": 2 },
+      { "itemId": "vest", "count": 2 },
+      { "itemId": "heavy-armor", "count": 2 },
+      { "itemId": "medkit", "count": 4 }
+    ]
+  },
+  "draft": {
+    "cardsPerPlayer": 10,
+    "pickOrder": "snake",
+    "pool": {
+      "scout": 5,
+      "heavy": 5,
+      "paratrooper": 5,
+      "ranger": 5,
+      "assault": 5
+    }
+  },
+  "rules": {
+    "defaultClassId": "trooper",
+    "leaderClassId": "leader",
+    "unarmedWeaponId": "fists",
+    "leaderCanTakeClass": false,
+    "friendlyFire": false,
+    "unitsBlockLineOfSight": true,
+    "minDamage": 1,
+    "autoEndTurn": true,
+    "maxTurns": null
+  }
+}

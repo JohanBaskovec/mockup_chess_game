@@ -1,0 +1,69 @@
+[
+  {
+    "id": "trooper",
+    "name": "Soldat",
+    "shortName": "S",
+    "description": "Classe par défaut : une case dans toutes les directions.",
+    "maxHp": 6,
+    "movement": [{ "kind": "slide", "directions": "all", "maxDistance": 1 }]
+  },
+  {
+    "id": "leader",
+    "name": "Leader",
+    "shortName": "L",
+    "description": "À protéger. Gagne en atteignant la case de départ du leader adverse.",
+    "maxHp": 8,
+    "movement": [{ "kind": "slide", "directions": "all", "maxDistance": 1 }]
+  },
+  {
+    "id": "scout",
+    "name": "Éclaireur",
+    "shortName": "Ec",
+    "description": "Rapide mais fragile : jusqu'à 3 cases dans toutes les directions.",
+    "maxHp": 4,
+    "movement": [{ "kind": "slide", "directions": "all", "maxDistance": 3 }]
+  },
+  {
+    "id": "heavy",
+    "name": "Lourd",
+    "shortName": "Lo",
+    "description": "Très résistant mais lent : une case en ligne droite (pas en diagonale).",
+    "maxHp": 10,
+    "movement": [{ "kind": "slide", "directions": "orthogonal", "maxDistance": 1 }]
+  },
+  {
+    "id": "paratrooper",
+    "name": "Parachutiste",
+    "shortName": "Pa",
+    "description": "Saute en L par-dessus les obstacles, comme le cavalier.",
+    "maxHp": 5,
+    "movement": [
+      {
+        "kind": "jump",
+        "offsets": [[1, 2], [2, 1], [2, -1], [1, -2], [-1, -2], [-2, -1], [-2, 1], [-1, 2]]
+      }
+    ]
+  },
+  {
+    "id": "ranger",
+    "name": "Ranger",
+    "shortName": "Ra",
+    "description": "Jusqu'à 3 cases en diagonale, ou une case en ligne droite.",
+    "maxHp": 6,
+    "movement": [
+      { "kind": "slide", "directions": "diagonal", "maxDistance": 3 },
+      { "kind": "slide", "directions": "orthogonal", "maxDistance": 1 }
+    ]
+  },
+  {
+    "id": "assault",
+    "name": "Assaut",
+    "shortName": "As",
+    "description": "Fonce vers l'avant : jusqu'à 4 cases tout droit vers l'ennemi, une case sinon.",
+    "maxHp": 7,
+    "movement": [
+      { "kind": "slide", "directions": [[0, 1]], "maxDistance": 4 },
+      { "kind": "slide", "directions": "all", "maxDistance": 1 }
+    ]
+  }
+]

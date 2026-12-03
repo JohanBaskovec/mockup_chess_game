@@ -1,0 +1,269 @@
+import type { Item, UnitClass, Weapon } from "@game/content";
+import {
+  cellsBetween,
+  distance,
+  expandDirections,
+  isStraightLine,
+  leaderStart,
+  otherPlayer,
+  perpendicular,
+  toBoardOffset,
+} from "./geometry";
+import type {
+  AttackOption,
+  GameState,
+  GroundItem,
+  Hit,
+  Obstacle,
+  PlayerId,
+  Pos,
+  Unit,
+} from "./types";
+
+/** Lookup tables of what occupies each cell. Build once per query batch. */
+export interface BoardIndex {
+  width: number;
+  height: number;
+  units: (Unit | undefined)[];
+  obstacles: (Obstacle | undefined)[];
+}
+
+export function buildIndex(state: GameState): BoardIndex {
+  const size = state.width * state.height;
+  const units: (Unit | undefined)[] = new Array(size);
+  const obstacles: (Obstacle | undefined)[] = new Array(size);
+  for (const u of state.units) units[u.pos.y * state.width + u.pos.x] = u;
+  for (const o of state.obstacles) obstacles[o.pos.y * state.width + o.pos.x] = o;
+  return { width: state.width, height: state.height, units, obstacles };
+}
+
+export function inBounds(index: BoardIndex, p: Pos): boolean {
+  return p.x >= 0 && p.y >= 0 && p.x < index.width && p.y < index.height;
+}
+
+export function unitAt(index: BoardIndex, p: Pos): Unit | undefined {
+  return inBounds(index, p) ? index.units[p.y * index.width + p.x] : undefined;
+}
+
+export function obstacleAt(index: BoardIndex, p: Pos): Obstacle | undefined {
+  return inBounds(index, p) ? index.obstacles[p.y * index.width + p.x] : undefined;
+}
+
+/** In bounds, with no unit and no obstacle. Items do not block. */
+export function isFree(index: BoardIndex, p: Pos): boolean {
+  return inBounds(index, p) && !unitAt(index, p) && !obstacleAt(index, p);
+}
+
+/** Items on a cell, bottom first (the last one is on top). */
+export function itemsAt(state: GameState, p: Pos): GroundItem[] {
+  return state.groundItems.filter((g) => g.pos.x === p.x && g.pos.y === p.y);
+}
+
+export function getUnit(state: GameState, unitId: string): Unit | undefined {
+  return state.units.find((u) => u.id === unitId);
+}
+
+export function getLeader(state: GameState, player: PlayerId): Unit | undefined {
+  return state.units.find((u) => u.owner === player && u.isLeader);
+}
+
+export function getClass(state: GameState, classId: string): UnitClass {
+  const c = state.content.classes[classId];
+  if (!c) throw new Error(`Unknown class "${classId}"`);
+  return c;
+}
+
+export function getItem(state: GameState, itemId: string): Item {
+  const item = state.content.items[itemId];
+  if (!item) throw new Error(`Unknown item "${itemId}"`);
+  return item;
+}
+
+/** The weapon a unit attacks with: its carried weapon, or the unarmed attack. */
+export function weaponOf(state: GameState, unit: Unit): Weapon {
+  if (unit.itemId) {
+    const item = getItem(state, unit.itemId);
+    if (item.kind === "weapon") return item;
+  }
+  const unarmed = getItem(state, state.ruleset.rules.unarmedWeaponId);
+  if (unarmed.kind !== "weapon") throw new Error("unarmedWeaponId is not a weapon");
+  return unarmed;
+}
+
+export function defenseOf(state: GameState, unit: Unit): number {
+  if (!unit.itemId) return 0;
+  const item = getItem(state, unit.itemId);
+  return item.kind === "armor" ? item.defense : 0;
+}
+
+/** Cells the unit can move to, according to its class. */
+export function getMoveTargets(state: GameState, unit: Unit, index = buildIndex(state)): Pos[] {
+  const unitClass = getClass(state, unit.classId);
+  const seen = new Set<number>();
+  const targets: Pos[] = [];
+  const add = (p: Pos) => {
+    const k = p.y * state.width + p.x;
+    if (!seen.has(k)) {
+      seen.add(k);
+      targets.push(p);
+    }
+  };
+  for (const rule of unitClass.movement) {
+    if (rule.kind === "slide") {
+      for (const dir of expandDirections(rule.directions)) {
+        const [dx, dy] = toBoardOffset(dir, unit.owner);
+        for (let step = 1; step <= rule.maxDistance; step++) {
+          const p = { x: unit.pos.x + dx * step, y: unit.pos.y + dy * step };
+          if (!isFree(index, p)) break;
+          add(p);
+        }
+      }
+    } else {
+      for (const offset of rule.offsets) {
+        const [dx, dy] = toBoardOffset(offset, unit.owner);
+        const p = { x: unit.pos.x + dx, y: unit.pos.y + dy };
+        if (isFree(index, p)) add(p);
+      }
+    }
+  }
+  return targets;
+}
+
+export function damageAtDistance(weapon: Weapon, dist: number): number {
+  for (const step of weapon.attack.damage) {
+    if (dist <= step.maxDistance) return step.amount;
+  }
+  return 0;
+}
+
+export function hasLineOfSight(
+  state: GameState,
+  from: Pos,
+  to: Pos,
+  index = buildIndex(state),
+): boolean {
+  const unitsBlock = state.ruleset.rules.unitsBlockLineOfSight;
+  for (const c of cellsBetween(from, to)) {
+    if (obstacleAt(index, c)) return false;
+    if (unitsBlock && unitAt(index, c)) return false;
+  }
+  return true;
+}
+
+/** Damage a unit takes from a raw amount, after armor. */
+export function damageToUnit(state: GameState, unit: Unit, raw: number): number {
+  if (raw <= 0) return 0;
+  return Math.max(state.ruleset.rules.minDamage, raw - defenseOf(state, unit));
+}
+
+/**
+ * Everything the unit can attack from where it stands, with a preview of the hits.
+ * A target is an enemy unit or an obstacle in range and in line of sight.
+ */
+export function getAttackOptions(
+  state: GameState,
+  unit: Unit,
+  index = buildIndex(state),
+): AttackOption[] {
+  const weapon = weaponOf(state, unit);
+  const { attack } = weapon;
+  const options: AttackOption[] = [];
+
+  const candidates: Pos[] = [];
+  for (const u of state.units) if (u.owner !== unit.owner) candidates.push(u.pos);
+  for (const o of state.obstacles) candidates.push(o.pos);
+
+  for (const target of candidates) {
+    const dist = distance(unit.pos, target);
+    if (dist < attack.minRange || dist > attack.maxRange) continue;
+    if (attack.targeting === "straight" && !isStraightLine(unit.pos, target)) continue;
+    if (!hasLineOfSight(state, unit.pos, target, index)) continue;
+    const hits = computeHits(state, unit, target, damageAtDistance(weapon, dist), index);
+    if (hits.length > 0) options.push({ target, hits });
+  }
+  return options;
+}
+
+function computeHits(
+  state: GameState,
+  attacker: Unit,
+  target: Pos,
+  raw: number,
+  index: BoardIndex,
+): Hit[] {
+  const { spread } = weaponOf(state, attacker).attack;
+  const cells: Pos[] = [target];
+  if (spread > 0) {
+    const [px, py] = perpendicular(attacker.pos, target);
+    for (let k = 1; k <= spread; k++) {
+      cells.push({ x: target.x + px * k, y: target.y + py * k });
+      cells.push({ x: target.x - px * k, y: target.y - py * k });
+    }
+  }
+  const hits: Hit[] = [];
+  for (const c of cells) {
+    const u = unitAt(index, c);
+    if (u) {
+      if (u.owner === attacker.owner && !state.ruleset.rules.friendlyFire) continue;
+      if (u.id === attacker.id) continue;
+      hits.push({ kind: "unit", id: u.id, pos: c, damage: damageToUnit(state, u, raw) });
+      continue;
+    }
+    const o = obstacleAt(index, c);
+    if (o) hits.push({ kind: "obstacle", id: o.id, pos: c, damage: raw });
+  }
+  return hits;
+}
+
+/** True when the unit carries a consumable that it can use now. */
+export function canUseItem(state: GameState, unit: Unit): boolean {
+  if (!unit.itemId) return false;
+  const item = getItem(state, unit.itemId);
+  return item.kind === "consumable" && unit.hp < getClass(state, unit.classId).maxHp;
+}
+
+/** The player who must pick next during the draft, or null when the draft is over. */
+export function currentDrafter(state: GameState): PlayerId | null {
+  if (state.phase !== "draft") return null;
+  const k = state.draft.picksMade;
+  if (k >= state.ruleset.draft.cardsPerPlayer * 2) return null;
+  if (state.ruleset.draft.pickOrder === "alternate") return (k % 2) as PlayerId;
+  const round = Math.floor(k / 2);
+  const first = (k % 2) as PlayerId;
+  return round % 2 === 0 ? first : otherPlayer(first);
+}
+
+/**
+ * The player expected to act, or null when both may act (customization) or the game is over.
+ */
+export function playerToAct(state: GameState): PlayerId | null {
+  switch (state.phase) {
+    case "draft":
+      return currentDrafter(state);
+    case "customization":
+    case "ended":
+      return null;
+    case "play":
+      return state.turn.player;
+  }
+}
+
+/** Drafted class cards not yet given to a troop. */
+export function remainingCards(state: GameState, player: PlayerId): Record<string, number> {
+  const remaining: Record<string, number> = {};
+  for (const classId of state.draft.hands[player])
+    remaining[classId] = (remaining[classId] ?? 0) + 1;
+  for (const u of state.units) {
+    const count = remaining[u.classId];
+    if (u.owner === player && count !== undefined) remaining[u.classId] = count - 1;
+  }
+  return remaining;
+}
+
+export function canTakeClass(state: GameState, unit: Unit): boolean {
+  return !unit.isLeader || state.ruleset.rules.leaderCanTakeClass;
+}
+
+export function enemyLeaderStart(state: GameState, player: PlayerId): Pos {
+  return leaderStart(otherPlayer(player), state.width, state.height);
+}

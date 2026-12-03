@@ -1,0 +1,101 @@
+[
+  {
+    "kind": "weapon",
+    "id": "fists",
+    "name": "Mains nues",
+    "shortName": "Po",
+    "description": "Attaque au corps à corps de toute unité sans arme.",
+    "attack": {
+      "targeting": "straight",
+      "minRange": 1,
+      "maxRange": 1,
+      "damage": [{ "maxDistance": 1, "amount": 1 }],
+      "spread": 0
+    }
+  },
+  {
+    "kind": "weapon",
+    "id": "shotgun",
+    "name": "Fusil à pompe",
+    "shortName": "FP",
+    "description": "Dévastateur au contact, faible à distance. Touche aussi les cases voisines de la cible.",
+    "attack": {
+      "targeting": "free",
+      "minRange": 1,
+      "maxRange": 3,
+      "damage": [
+        { "maxDistance": 1, "amount": 5 },
+        { "maxDistance": 2, "amount": 3 },
+        { "maxDistance": 3, "amount": 1 }
+      ],
+      "spread": 1
+    }
+  },
+  {
+    "kind": "weapon",
+    "id": "sniper",
+    "name": "Sniper",
+    "shortName": "Sn",
+    "description": "Tire très loin et fait mal, mais uniquement en ligne droite et pas à bout portant.",
+    "attack": {
+      "targeting": "straight",
+      "minRange": 2,
+      "maxRange": 20,
+      "damage": [{ "maxDistance": 20, "amount": 6 }],
+      "spread": 0
+    }
+  },
+  {
+    "kind": "weapon",
+    "id": "smg",
+    "name": "Mitraillette",
+    "shortName": "Mi",
+    "description": "Portée moyenne dans toutes les directions.",
+    "attack": {
+      "targeting": "free",
+      "minRange": 1,
+      "maxRange": 4,
+      "damage": [{ "maxDistance": 2, "amount": 3 }, { "maxDistance": 4, "amount": 2 }],
+      "spread": 0
+    }
+  },
+  {
+    "kind": "weapon",
+    "id": "rifle",
+    "name": "Fusil d'assaut",
+    "shortName": "FA",
+    "description": "Polyvalent : portée longue en ligne droite.",
+    "attack": {
+      "targeting": "straight",
+      "minRange": 1,
+      "maxRange": 6,
+      "damage": [{ "maxDistance": 6, "amount": 3 }],
+      "spread": 0
+    }
+  },
+  {
+    "kind": "armor",
+    "id": "vest",
+    "name": "Gilet pare-balles",
+    "shortName": "Gi",
+    "description": "Réduit les dégâts subis de 1.",
+    "defense": 1
+  },
+  {
+    "kind": "armor",
+    "id": "heavy-armor",
+    "name": "Armure lourde",
+    "shortName": "Ar",
+    "description": "Réduit les dégâts subis de 2.",
+    "defense": 2
+  },
+  {
+    "kind": "consumable",
+    "id": "medkit",
+    "name": "Kit de soin",
+    "shortName": "+",
+    "description": "Rend 4 PV dès qu'il est ramassé.",
+    "heal": 4,
+    "consumeOnPickup": true
+  }
+]

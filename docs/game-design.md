@@ -1,8 +1,9 @@
 # Game design
 
-> **Statut : brouillon vivant.** Ce document rassemble ce qui a été décidé lors des premières discussions.
-> Les points marqués **❓** ne sont pas encore tranchés : ne pas les implémenter sans décision
-> (ou les rendre configurables). La liste complète est en fin de document.
+> **Statut : brouillon vivant.** Ce document rassemble ce qui a été décidé avec le game designer.
+> Les points marqués **❓** ne sont pas encore tranchés. Quand le code a dû faire un choix, la règle est
+> **configurable** (voir `packages/content/data/ruleset.json`) et le choix par défaut est indiqué ici par
+> « _Par défaut :_ ». La liste complète est en fin de document.
 
 ## Concept
 
@@ -13,90 +14,107 @@ Chaque unité a une **classe** (qui définit ses déplacements et ses PV) et peu
 
 - Plateformes : **navigateur et mobile**.
 - Modes : **en ligne** (joueur contre joueur) et **contre une IA**.
-- Rendu : **2D** (❓ vue de dessus ou isométrique : à confirmer).
+- Rendu : **2D vue de dessus**, comme un échiquier classique.
 
 ## Plateau
 
-- Deux fois plus large qu'un échiquier. **Hypothèse de travail : 16 colonnes × 8 rangées** (❓ à confirmer).
-- Une case peut être : vide, occupée par une unité, contenir un objet au sol, ou être un **obstacle**.
-- **Obstacles / couverture** : des obstacles sont disposés sur le plateau et offrent une couverture.
-  - ❓ Un obstacle est-il infranchissable ?
-  - ❓ Bloque-t-il la ligne de vue (tir du sniper, par exemple) ?
-  - ❓ Quel est l'effet exact de la couverture : réduction de dégâts fixe, en pourcentage, ou immunité ?
-    Et dans quelles conditions (unité adjacente à l'obstacle, obstacle entre le tireur et la cible) ?
-  - ❓ Placement des obstacles : fixe (cartes dessinées à la main), aléatoire, ou aléatoire et symétrique ?
+- **17 colonnes** : chaque joueur a **1 leader au centre et 8 troupes de chaque côté**, soit
+  **17 unités par joueur**, alignées sur sa rangée de départ.
+- Hauteur : ❓ _Par défaut : 8 rangées._
+- Une case peut être : vide, occupée par une unité, contenir un ou plusieurs objets au sol, ou être un
+  **obstacle**.
+- **Obstacles** :
+  - ils **bloquent les tirs** (c'est la couverture) ;
+  - ils ont des **points de vie** et peuvent être **détruits** par les attaques ;
+  - ❓ infranchissables ? _Par défaut : oui, on ne peut pas se déplacer sur un obstacle._
+  - ❓ placement : fixe, aléatoire, symétrique ? _Par défaut : aléatoire avec symétrie centrale
+    (rotation de 180°), entre les deux rangées de départ._
 
 ## Déroulement d'une partie
 
-1. **Génération du plateau.** Les objets (et peut-être les obstacles) sont disposés aléatoirement
-   à partir d'une **graine** (seed). ❓ Disposition symétrique pour l'équité ?
-2. **Draft des cartes de classe.** Les joueurs **choisissent** leurs cartes à tour de rôle. Les cartes
-   choisies sont **visibles par l'adversaire**.
-   - ❓ Format du draft : pool commun, choix alternés, nombre de cartes par joueur, une même classe
-     peut-elle être prise deux fois ?
-3. **Personnalisation des unités.** Chaque joueur attribue ses cartes à ses unités. Il y a **moins de
-   cartes que d'unités** : les unités sans carte gardent la **classe par défaut**.
-   - ❓ Le leader peut-il recevoir une carte de classe ?
-4. **Placement.** Au début, **toutes les unités se trouvent sur le bord du plateau** (chaque joueur sur
-   son bord). ❓ Placement libre sur le bord ou positions fixes ? Combien d'unités par joueur ?
-   (Avec 16 colonnes, 16 unités tiennent sur une seule rangée.)
-5. **Tours.** À chaque tour, le joueur actif joue **une seule unité**.
-   - ❓ Que peut faire l'unité pendant son tour : se déplacer **ou** attaquer, se déplacer **puis**
-     attaquer, utiliser un objet ?
-6. **Fin de partie** : voir [Conditions de victoire](#conditions-de-victoire).
+1. **Génération du plateau.** Les objets et les obstacles sont disposés aléatoirement à partir d'une
+   **graine** (seed). ❓ _Par défaut : disposition symétrique (rotation de 180°) pour l'équité._
+2. **Draft des cartes de classe.** Chaque joueur choisit **10 cartes**. Les cartes choisies sont
+   **visibles par l'adversaire**.
+   - ❓ composition du pool. _Par défaut : un pool commun avec plusieurs exemplaires de chaque classe
+     (une même classe peut donc être prise plusieurs fois)._
+   - ❓ ordre des choix. _Par défaut : en serpent (J1, J2, J2, J1, J1, J2…). L'alternance simple est
+     aussi disponible._
+3. **Personnalisation des unités.** Chaque joueur attribue ses 10 cartes à ses 16 troupes. Les troupes
+   sans carte gardent la **classe par défaut**. Les positions de départ sont fixes : choisir quelle
+   unité reçoit quelle carte revient à choisir où se trouve chaque classe sur la rangée de départ.
+   - ❓ le leader peut-il recevoir une carte de classe ? _Par défaut : non._
+4. **Tours.** À chaque tour, le joueur actif joue **une seule unité**, qui peut **se déplacer puis
+   attaquer**.
+   - ❓ les deux sont-ils facultatifs ? Peut-on attaquer puis se déplacer ? _Par défaut : le déplacement
+     et l'attaque sont facultatifs mais dans cet ordre. Attaquer termine le tour. Après un
+     déplacement, le tour se termine tout seul si l'unité n'a aucune cible._
+5. **Fin de partie** : voir [Conditions de victoire](#conditions-de-victoire).
 
 ## Unités
 
 - Chaque unité a ses propres **points de vie**, dont le maximum est défini par sa **classe**.
-- La classe définit le **motif de déplacement** (comme les pièces d'échecs, mais personnalisable).
+- La classe définit le **motif de déplacement**, exprimé du point de vue du joueur (« en avant »
+  pointe vers l'adversaire). Deux types de motifs :
+  - **glissement** dans des directions, jusqu'à N cases, bloqué par les unités et obstacles ;
+  - **saut** vers des cases précises, qui ignore ce qui se trouve entre les deux (comme le cavalier).
+- On ne se déplace que sur une case libre (sans unité ni obstacle). Il n'y a pas de capture par
+  déplacement : on élimine une unité en l'attaquant.
 - Une unité porte **au maximum un objet**.
 - Quand une unité meurt, son objet **tombe sur la case où elle est morte**.
-- **Leader** : une unité spéciale par joueur, à protéger.
-  - ❓ PV, déplacement et capacité à porter un objet du leader.
+- **Leader** : une unité spéciale par joueur, à protéger. ❓ PV et déplacement (valeurs provisoires
+  dans les données).
 
 ### Classes
 
-Les classes sont décrites dans des fichiers de données (voir `docs/architecture.md`). Exemples à définir
-avec le game designer :
-
-| Classe | PV | Déplacement | Notes |
-|---|---|---|---|
-| Par défaut | ❓ | ❓ | Unités sans carte |
-| Leader | ❓ | ❓ | Condition de victoire |
-| … | | | |
+Les classes sont définies dans `packages/content/data/classes.json`. **Les valeurs actuelles sont
+provisoires**, à remplacer par celles du game designer.
 
 ## Objets
 
 Disposés aléatoirement en début de partie. Trois familles :
 
 - **Armes** : donnent un type d'attaque (portée, zone, dégâts selon la distance).
-- **Armures** : bonus de défense.
+- **Armures** : réduisent les dégâts subis.
 - **Consommables** : kit de soin, etc.
 
-Exemples d'armes évoqués :
+Ramassage : **une unité ramasse un objet en se déplaçant sur sa case**. Si elle porte déjà un objet,
+elle **échange** : l'ancien objet est posé sur cette case.
 
-| Arme | Comportement |
-|---|---|
-| Fusil à pompe | Énormes dégâts au corps à corps, moins à distance, **dispersion importante** (touche une zone) |
-| Sniper | Tire de **très loin**, beaucoup de dégâts, **uniquement en ligne droite** |
-| Mitraillette | ❓ |
+- ❓ ramasse-t-on aussi les objets des cases traversées pendant un déplacement ? _Par défaut : non,
+  seulement sur la case d'arrivée._
+- ❓ quand plusieurs objets sont sur la même case (une unité meurt sur la case où elle vient
+  d'échanger), lequel est ramassé ? _Par défaut : les objets s'empilent et on ramasse le dernier posé._
+- ❓ kit de soin : utilisé immédiatement ou conservé ? _Par défaut : utilisé immédiatement au
+  ramassage. Il ne prend pas la place de l'objet porté. Configurable par objet
+  (`consumeOnPickup`)._
+- ❓ munitions ou utilisation limitée ? _Par défaut : non._
 
-Questions ouvertes :
+Exemples d'armes (valeurs provisoires dans `packages/content/data/items.json`) :
 
-- ❓ Une unité sans arme peut-elle attaquer (attaque de base au corps à corps) ?
-- ❓ Ramassage : automatique en passant sur la case, en s'y arrêtant, ou par une action dédiée ?
-- ❓ Si l'unité porte déjà un objet : échange (l'ancien objet est posé au sol) ou ramassage impossible ?
-- ❓ Le kit de soin est-il utilisé immédiatement au ramassage ou conservé jusqu'à utilisation ?
-- ❓ Les armes ont-elles des munitions ou une utilisation limitée ?
-- ❓ La dispersion du fusil à pompe peut-elle toucher les alliés ?
+| Arme          | Comportement                                                                                                               |
+| ------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| Mains nues    | Corps à corps (case adjacente), faibles dégâts. **Toute unité sans arme peut attaquer ainsi.**                             |
+| Fusil à pompe | Énormes dégâts au corps à corps, moins à distance, **dispersion importante** (touche aussi les cases voisines de la cible) |
+| Sniper        | Tire de **très loin**, beaucoup de dégâts, **uniquement en ligne droite**                                                  |
+| Mitraillette  | Portée moyenne, dégâts moyens ❓                                                                                           |
 
 ## Combat
 
 - **Dégâts fixes** : aucun aléatoire dans la résolution des attaques.
-- Une attaque est définie par l'arme : portée, forme de la zone touchée, dégâts selon la distance,
-  besoin ou non d'une ligne de vue.
-- Défense : armures et couverture des obstacles (❓ formule exacte).
-- Une unité à 0 PV meurt et lâche son objet.
+- Une attaque vise une **unité ennemie ou un obstacle**.
+- Chaque arme définit :
+  - le **ciblage** : ligne droite (8 directions, comme la dame aux échecs) ou libre (n'importe quelle case
+    à portée) ;
+  - la **portée** minimale et maximale (distance en nombre de cases, diagonales comprises, comme le roi) ;
+  - les **dégâts selon la distance** ;
+  - la **dispersion** : nombre de cases touchées de chaque côté de la cible, perpendiculairement au tir.
+- **Ligne de vue** : les obstacles bloquent les tirs. ❓ les unités aussi ? _Par défaut : oui, on ne
+  peut pas tirer à travers une unité._ La dispersion touche les cases voisines même sans ligne de vue.
+- ❓ tir ami (dispersion qui touche un allié) ? _Par défaut : non._
+- **Armure** : ❓ formule. _Par défaut : dégâts subis = max(1, dégâts − défense)._ Les obstacles n'ont
+  pas d'armure.
+- Une unité à 0 PV meurt et lâche son objet. Un obstacle à 0 PV est détruit.
 
 ## Conditions de victoire
 
@@ -105,30 +123,31 @@ Un joueur gagne s'il :
 1. **tue le leader adverse**, ou
 2. **amène son propre leader sur la case de départ du leader adverse**.
 
-❓ Égalité possible (ex. limite de tours, aucun coup légal) ?
+Un joueur peut aussi abandonner.
+
+❓ Égalité possible (limite de tours, aucun coup légal) ? _Par défaut : pas de limite de tours. Si un
+joueur n'a aucun coup légal, il passe son tour._
 
 ## Information et hasard
 
 - **Information parfaite** : les cartes choisies sont visibles et les objets au sol aussi.
-  ❓ À confirmer : la nature des objets au sol est-elle visible avant ramassage ?
+  ❓ À confirmer : la nature des objets au sol est-elle visible avant ramassage ? _Par défaut : oui._
 - **Le seul hasard est la génération initiale du plateau.** Ensuite, la partie est entièrement
   déterministe (dégâts fixes). Conséquences techniques :
-  - une partie se rejoue à l'identique à partir de `graine + draft + liste des actions` ;
+  - une partie se rejoue à l'identique à partir de `graine + configuration + liste des actions` ;
   - l'IA peut utiliser une recherche classique de type minimax / alpha-beta.
 
 ## Récapitulatif des questions ouvertes
 
-1. Dimensions exactes du plateau (16 × 8 ?) et nombre d'unités par joueur.
-2. Vue 2D : de dessus ou isométrique ?
-3. Obstacles : franchissables ? Bloquent la ligne de vue ? Effet de la couverture ? Placement ?
-4. Disposition des objets : symétrique ou non ?
-5. Format du draft.
-6. Le leader peut-il recevoir une carte de classe ? Ses caractéristiques ?
-7. Placement de départ : libre ou fixe ?
-8. Actions possibles pendant un tour.
-9. Attaque de base sans arme ?
-10. Règles de ramassage et d'échange d'objets ; utilisation des consommables ; munitions.
-11. Tir ami (dispersion).
-12. Formule de défense (armure + couverture).
-13. Égalité / limite de tours.
-14. Liste des classes et des objets avec leurs valeurs.
+1. Hauteur du plateau (8 ?).
+2. Obstacles infranchissables ? Placement fixe ou aléatoire ? Nombre et types ?
+3. Disposition des objets : symétrique ou non ? Combien ?
+4. Draft : composition du pool, ordre des choix.
+5. Le leader peut-il recevoir une carte de classe ? Ses PV et son déplacement ?
+6. Tour : déplacement et attaque facultatifs ? Attaque avant déplacement possible ?
+7. Ramassage sur les cases traversées ? Plusieurs objets sur une même case ?
+8. Kit de soin : immédiat ou conservé ? Munitions ?
+9. Les unités bloquent-elles les tirs ? Tir ami ?
+10. Formule de l'armure.
+11. Égalité / limite de tours.
+12. Liste des classes et des objets avec leurs valeurs (actuellement provisoires).

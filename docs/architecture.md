@@ -1,23 +1,23 @@
 # Architecture technique
 
-> Les décisions ci-dessous sont validées. Les versions précises des dépendances sont à fixer au moment
-> du scaffolding (prendre les dernières versions stables).
+> Les décisions ci-dessous sont validées. Versions utilisées : TypeScript 7, Phaser 4, Vite 8,
+> Vitest 5, Zod 4, Biome 2, Node 22+, pnpm 10.
 
 ## Stack
 
-| Domaine | Choix |
-|---|---|
-| Langage | **TypeScript** (strict) partout |
-| Monorepo | **pnpm workspaces** |
-| Moteur de règles | TypeScript pur, sans dépendance au rendu ni au réseau |
-| Rendu / client | **Phaser** + **Vite** |
-| Données de jeu | Fichiers JSON validés par des schémas **Zod** |
-| Multijoueur | **Cloudflare Workers + Durable Objects** (WebSockets) |
+| Domaine               | Choix                                                   |
+| --------------------- | ------------------------------------------------------- |
+| Langage               | **TypeScript** (strict) partout                         |
+| Monorepo              | **pnpm workspaces**                                     |
+| Moteur de règles      | TypeScript pur, sans dépendance au rendu ni au réseau   |
+| Rendu / client        | **Phaser 4** + **Vite**                                 |
+| Données de jeu        | Fichiers JSON validés par des schémas **Zod**           |
+| Multijoueur           | **Cloudflare Workers + Durable Objects** (WebSockets)   |
 | Hébergement du client | **Cloudflare** (Worker avec assets statiques, ou Pages) |
-| IA | TypeScript, exécutée côté client dans un **Web Worker** |
-| Tests | **Vitest** |
-| Lint / format | ESLint + Prettier (ou Biome : à trancher au scaffolding) |
-| Outillage Cloudflare | **Wrangler** |
+| IA                    | TypeScript, exécutée côté client dans un **Web Worker** |
+| Tests                 | **Vitest**                                              |
+| Lint / format         | **Biome**                                               |
+| Outillage Cloudflare  | **Wrangler**                                            |
 
 ### Pourquoi Phaser
 
@@ -34,7 +34,7 @@ Les **Durable Objects** correspondent bien au besoin : **un Durable Object par p
 l'état de la partie, garde les connexions WebSocket des deux joueurs (API WebSocket Hibernation) et
 enregistre l'état dans son stockage. Le Durable Object importe le même package `engine` que le client.
 
-## Structure du dépôt (prévue)
+## Structure du dépôt
 
 ```
 packages/
@@ -133,9 +133,20 @@ Coordonnées : `x` de 0 à `largeur - 1` (colonnes), `y` de 0 à `hauteur - 1` (
 
 ## Feuille de route
 
-1. **Moteur minimal** : plateau, 2 classes, 2 armes, obstacles, victoire du leader, tests.
-2. **Client Phaser en local à deux joueurs sur le même écran** (« hot-seat ») pour tester le gameplay.
-3. **Draft + personnalisation**, données de jeu complètes.
+1. ✅ **Moteur** : plateau, classes, armes, obstacles destructibles, objets, victoire du leader, tests.
+2. ✅ **Client Phaser en local à deux joueurs sur le même écran** (« hot-seat ») pour tester le gameplay.
+3. ✅ **Draft + personnalisation** (données de jeu encore provisoires).
 4. **IA** (alpha-beta) pour jouer seul.
 5. **Multijoueur en ligne** (Durable Objects), parties privées par lien.
 6. Finitions : animations, sons, PWA, matchmaking.
+
+## État actuel
+
+- Existe : `packages/content`, `packages/engine`, `apps/client`. À venir : `packages/ai`,
+  `packages/protocol`, `apps/server`.
+- Les packages du workspace sont consommés directement en TypeScript (champ `exports` vers
+  `src/index.ts`) : pas d'étape de build intermédiaire, Vite et Vitest compilent à la volée.
+- Les écrans (menu, draft, personnalisation, partie) sont faits en Phaser. Les formulaires HTML
+  viendront avec le multijoueur (pseudo, code de partie).
+- Le client garde sa partie dans `apps/client/src/session.ts` (`LocalSession`). Une session en ligne
+  aura la même interface et enverra les actions au serveur.

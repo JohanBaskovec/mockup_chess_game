@@ -1,0 +1,5 @@
+[
+  { "id": "crate", "name": "Caisse", "shortName": "Ca", "maxHp": 3 },
+  { "id": "sandbags", "name": "Sacs de sable", "shortName": "Sa", "maxHp": 6 },
+  { "id": "wall", "name": "Mur en béton", "shortName": "Mu", "maxHp": 12 }
+]

@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
+    <meta name="theme-color" content="#0f172a" />
+    <title>Tactical Chess (prototype)</title>
+    <style>
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        background: #0f172a;
+        overflow: hidden;
+        touch-action: none;
+        overscroll-behavior: none;
+      }
+      #game {
+        width: 100vw;
+        height: 100dvh;
+      }
+      #rotate {
+        display: none;
+        position: fixed;
+        inset: 0;
+        align-items: center;
+        justify-content: center;
+        color: #e2e8f0;
+        font: 600 20px system-ui, sans-serif;
+        text-align: center;
+        padding: 24px;
+        background: #0f172a;
+      }
+      @media (orientation: portrait) and (max-width: 900px) {
+        #rotate {
+          display: flex;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div id="game"></div>
+    <div id="rotate">Tourne ton téléphone en mode paysage pour jouer.</div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
