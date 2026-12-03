@@ -1,4 +1,5 @@
 import { defaultContent } from "@game/content";
+import { isGameCode } from "@game/protocol";
 import * as Phaser from "phaser";
 import { registerTextures } from "../art/textures";
 import { COLORS, GAME_HEIGHT, GAME_WIDTH } from "../theme";
@@ -13,7 +14,12 @@ export class BootScene extends Phaser.Scene {
   create() {
     addText(this, GAME_WIDTH / 2, GAME_HEIGHT / 2, "Chargement…", 24, COLORS.muted).setOrigin(0.5);
     registerTextures(this, defaultContent)
-      .then(() => this.scene.start("menu"))
+      .then(() => {
+        // A shared link (?game=CODE) opens the online game directly.
+        const code = new URLSearchParams(location.search).get("game")?.toUpperCase();
+        if (code && isGameCode(code)) this.scene.start("lobby", { code });
+        else this.scene.start("menu");
+      })
       .catch((e: unknown) => {
         console.error(e);
         addText(

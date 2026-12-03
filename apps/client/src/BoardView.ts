@@ -73,6 +73,8 @@ export class BoardView {
     readonly cell: number,
     readonly cols: number,
     readonly rows: number,
+    /** Rotates the board by 180° (player 1 at the bottom, for the red player online). */
+    readonly flipped = false,
   ) {
     this.drawGrid();
     this.obstacleLayer = scene.add.container(0, 0);
@@ -97,9 +99,11 @@ export class BoardView {
 
   /** Centre of a cell, in screen coordinates. */
   toScreen(p: Pos): { x: number; y: number } {
+    const col = this.flipped ? this.cols - 1 - p.x : p.x;
+    const row = this.flipped ? p.y : this.rows - 1 - p.y;
     return {
-      x: this.x + p.x * this.cell + this.cell / 2,
-      y: this.y + (this.rows - 1 - p.y) * this.cell + this.cell / 2,
+      x: this.x + col * this.cell + this.cell / 2,
+      y: this.y + row * this.cell + this.cell / 2,
     };
   }
 
@@ -107,7 +111,7 @@ export class BoardView {
     const col = Math.floor((sx - this.x) / this.cell);
     const row = Math.floor((sy - this.y) / this.cell);
     if (col < 0 || row < 0 || col >= this.cols || row >= this.rows) return null;
-    return { x: col, y: this.rows - 1 - row };
+    return this.flipped ? { x: this.cols - 1 - col, y: row } : { x: col, y: this.rows - 1 - row };
   }
 
   private drawGrid() {

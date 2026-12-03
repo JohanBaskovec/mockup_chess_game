@@ -13,6 +13,7 @@ import * as Phaser from "phaser";
 import { classColor } from "../art/textures";
 import { BoardView } from "../BoardView";
 import { createClassChip, createItemChip, ITEM_COLOR } from "../cards";
+import { OnlineSession } from "../online";
 import { session } from "../session";
 import { COLORS, playerName } from "../theme";
 import { addButton, addText } from "../ui";
@@ -40,10 +41,24 @@ export class CustomizationScene extends Phaser.Scene {
   }
 
   create() {
-    const state = session().state;
-    this.board = new BoardView(this, BOARD_X, BOARD_Y, BOARD_CELL, state.width, state.height);
+    const s = session();
+    const state = s.state;
+    this.board = new BoardView(
+      this,
+      BOARD_X,
+      BOARD_Y,
+      BOARD_CELL,
+      state.width,
+      state.height,
+      s.seat === 1,
+    );
     this.board.onCellClick((pos) => this.onCell(pos));
     this.ui = this.add.container(0, 0);
+    const unsubscribe = s.onUpdate(() => {
+      if (s.state.phase === "play") this.scene.start("game");
+      else if (!s.isRemote(this.player())) this.refresh();
+    });
+    this.events.once("shutdown", unsubscribe);
     this.selected = this.firstAvailable();
     this.refresh();
     this.next();
@@ -51,11 +66,11 @@ export class CustomizationScene extends Phaser.Scene {
 
   /** Announces the player who customizes now, or lets the AI do it. */
   private next() {
-    if (session().isAi(this.player())) void this.runAi();
+    if (session().isRemote(this.player())) void this.runRemote();
     else this.announce();
   }
 
-  private async runAi() {
+  private async runRemote() {
     const s = session();
     this.ui.removeAll(true);
     this.ui.add(
@@ -69,7 +84,7 @@ export class CustomizationScene extends Phaser.Scene {
         true,
       ),
     );
-    for (const action of await s.thinkAi()) s.apply(action);
+    for (const action of await s.remoteActions()) s.apply(action);
     if (!this.scene.isActive()) return;
     if (s.state.phase === "play") {
       this.scene.start("game");
@@ -88,8 +103,10 @@ export class CustomizationScene extends Phaser.Scene {
     );
   }
 
+  /** The player customizing on this screen: our seat online, else each player in turn. */
   private player(): PlayerId {
-    return session().state.customizationReady[0] ? 1 : 0;
+    const s = session();
+    return s.seat ?? (s.state.customizationReady[0] ? 1 : 0);
   }
 
   private firstAvailable(): Selection {
@@ -115,7 +132,7 @@ export class CustomizationScene extends Phaser.Scene {
   private onCell(pos: Pos) {
     const s = session();
     const player = this.player();
-    if (s.isAi(player)) return;
+    if (s.isRemote(player)) return;
     const unit = s.state.units.find((u) => samePos(u.pos, pos));
     if (!unit || unit.owner !== player) return;
     const sel = this.selected;
@@ -257,6 +274,25 @@ export class CustomizationScene extends Phaser.Scene {
     });
     grid(itemChips, createItemChip);
 
+    if (s instanceof OnlineSession) {
+      const opponent = player === 0 ? 1 : 0;
+      const lines = [
+        state.customizationReady[player]
+          ? "Tu es prêt : en attente de l'adversaire (tu peux encore changer)."
+          : "Valide quand ton escouade est prête.",
+        s.customizationReady[opponent]
+          ? "Adversaire : prêt ✓"
+          : "Adversaire : place ses cartes (ses choix restent cachés).",
+      ];
+      const status = s.status();
+      if (status) lines.push(status);
+      add(
+        addText(this, x0, BOARD_BOTTOM - 120, lines.join("\n"), 14, "#fde68a").setWordWrapWidth(
+          SIDE_W,
+        ),
+      );
+    }
+
     const by = BOARD_BOTTOM - 26;
     add(
       addButton(this, x0 + SIDE_W * 0.25, by, "Au hasard", () => this.randomize(), {
@@ -309,6 +345,7 @@ export class CustomizationScene extends Phaser.Scene {
     }
     this.selected = this.firstAvailable();
     this.refresh();
-    this.next();
+    // Online, the game starts when the server says both players are ready.
+    if (!s.online) this.next();
   }
 }

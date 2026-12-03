@@ -7,6 +7,12 @@
     "typecheck": "tsc -p tsconfig.json"
   },
   "devDependencies": {
+    "@game/ai": "workspace:*",
     "@cloudflare/workers-types": "^5.20261202.1"
+  },
+  "dependencies": {
+    "@game/content": "workspace:*",
+    "@game/engine": "workspace:*",
+    "@game/protocol": "workspace:*"
   }
 }

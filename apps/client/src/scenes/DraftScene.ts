@@ -57,6 +57,10 @@ export class DraftScene extends Phaser.Scene {
     this.root = this.add.container(0, 0);
     this.fx = this.add.container(0, 0);
     this.busy = false;
+    const unsubscribe = session().onUpdate(() => {
+      if (!this.busy) this.renderDraft();
+    });
+    this.events.once("shutdown", unsubscribe);
     this.renderDraft();
   }
 
@@ -80,7 +84,7 @@ export class DraftScene extends Phaser.Scene {
       return o;
     };
     const drafter = currentDrafter(state) as PlayerId;
-    const aiTurn = s.isAi(drafter);
+    const remoteTurn = s.isRemote(drafter);
     this.cards.clear();
     const { draft } = state.ruleset;
     const total = picksPerPlayer(state) * 2;
@@ -91,7 +95,7 @@ export class DraftScene extends Phaser.Scene {
         this,
         GAME_WIDTH / 2,
         62,
-        `${playerName(drafter)} ${aiTurn ? "réfléchit…" : "choisit une carte"}  ·  choix ${state.draft.picksMade + 1}/${total}`,
+        `${playerName(drafter)} ${remoteTurn ? "réfléchit…" : "choisit une carte"}  ·  choix ${state.draft.picksMade + 1}/${total}`,
         21,
         COLORS.playerText[drafter],
         true,
@@ -131,7 +135,7 @@ export class DraftScene extends Phaser.Scene {
           }).setScale(CARD_SCALE),
         );
         this.cards.set(`${row.kind}:${id}`, card);
-        if (!available || aiTurn) return;
+        if (!available || remoteTurn) return;
         card.setInteractive({ useHandCursor: true });
         card.on("pointerover", () => this.tweens.add({ targets: card, y: y - 6, duration: 120 }));
         card.on("pointerout", () =>
@@ -166,29 +170,37 @@ export class DraftScene extends Phaser.Scene {
       });
     }
 
-    add(
-      addButton(
-        this,
-        GAME_WIDTH - 120,
-        686,
-        "Finir au hasard",
-        () => {
-          if (this.busy) return;
-          autoDraft(s);
-          this.renderDraft();
-        },
-        { width: 200, height: 44, fontSize: 17, color: 0x0f766e },
-      ),
-    );
-    if (aiTurn && !this.busy) void this.aiPick();
+    const status = s.status();
+    if (status) add(addText(this, GAME_WIDTH / 2, 92, status, 15, "#fde68a").setOrigin(0.5));
+    if (!s.online)
+      add(
+        addButton(
+          this,
+          GAME_WIDTH - 120,
+          686,
+          "Finir au hasard",
+          () => {
+            if (this.busy) return;
+            autoDraft(s);
+            this.renderDraft();
+          },
+          { width: 200, height: 44, fontSize: 17, color: 0x0f766e },
+        ),
+      );
+    if (remoteTurn && !this.busy) void this.remotePick();
   }
 
-  private async aiPick() {
+  private async remotePick() {
     this.busy = true;
     const s = session();
-    const [action] = await s.thinkAi();
+    const [action] = await s.remoteActions();
     this.busy = false;
-    if (!this.scene.isActive() || action?.type !== "draftPick") return;
+    if (!this.scene.isActive()) return;
+    if (action?.type !== "draftPick") {
+      // The game was replaced meanwhile (reconnection): look at it again.
+      this.renderDraft();
+      return;
+    }
     const card = this.cards.get(`${action.kind}:${action.id}`);
     if (card) await this.pick(action.player, action.kind, action.id, card);
   }

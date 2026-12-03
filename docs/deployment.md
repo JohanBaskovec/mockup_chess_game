@@ -3,8 +3,8 @@
 Le jeu est déployé comme **un seul Worker Cloudflare** qui sert :
 
 - les fichiers du client Phaser (`apps/client/dist`, en assets statiques) ;
-- l'API sous `/api/*` (pour l'instant seulement `/api/health`) ;
-- plus tard, les Durable Objects du multijoueur.
+- l'API sous `/api/*` (`/api/health`, `/api/games`…) ;
+- les Durable Objects du multijoueur (`GameRoom`, un par partie).
 
 Configuration : `wrangler.jsonc` à la racine du dépôt, pour que les commandes par défaut de Cloudflare
 marchent telles quelles. Code du Worker : `apps/server/src`.
@@ -37,6 +37,13 @@ besoin pour le multijoueur.
 ⚠️ Les `vars` et les bindings (Durable Objects, KV, D1…) **ne sont pas hérités** par les previews : il
 faut les redéclarer dans le bloc `previews` de `wrangler.jsonc`. Exemple actuel : `ENVIRONMENT` vaut
 `production` en production et `preview` dans les previews (visible sur `/api/health`).
+
+Le Durable Object `GameRoom` est déclaré deux fois : dans `durable_objects` (production) et dans
+`previews.durable_objects` (même nom de binding, même classe). Chaque preview a ainsi ses propres
+Durable Objects, séparés de ceux de la production : les parties créées sur une preview n'existent que
+là. Les `migrations` (ici `v1` : `new_sqlite_classes: ["GameRoom"]`) ne se déclarent qu'au niveau
+racine. Toute nouvelle classe de Durable Object, ou tout renommage, demande une nouvelle migration
+(`v2`…) : ne jamais modifier une migration déjà déployée.
 
 Les previews ne sont pas supprimées quand leur branche l'est : `pnpm deploy:delete-preview --name <branche>`.
 

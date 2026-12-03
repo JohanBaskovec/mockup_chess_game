@@ -66,22 +66,36 @@ export class GameScene extends Phaser.Scene {
   /** True while effects play: input is ignored. */
   private busy = false;
   /** True during the AI's turn (thinking and playing). */
-  private aiTurn = false;
+  private remoteTurn = false;
 
   constructor() {
     super("game");
   }
 
   create() {
-    const state = session().state;
-    this.board = new BoardView(this, BOARD_X, BOARD_Y, BOARD_CELL, state.width, state.height);
+    const s = session();
+    const state = s.state;
+    this.board = new BoardView(
+      this,
+      BOARD_X,
+      BOARD_Y,
+      BOARD_CELL,
+      state.width,
+      state.height,
+      s.seat === 1,
+    );
     this.board.onCellClick((pos) => this.onCell(pos));
     this.ui = this.add.container(0, 0);
+    const unsubscribe = s.onUpdate((kind) => {
+      if (kind === "sync") this.selectedId = null;
+      if (!this.busy) this.refresh();
+    });
+    this.events.once("shutdown", unsubscribe);
     this.selectedId = null;
     this.inspectedObstacleId = null;
     this.message = "";
     this.busy = false;
-    this.aiTurn = false;
+    this.remoteTurn = false;
     this.refresh();
     showBanner(this, `${playerName(state.turn.player)} commence`, COLORS.player[state.turn.player]);
   }
@@ -103,9 +117,9 @@ export class GameScene extends Phaser.Scene {
   }
 
   private onCell(pos: Pos) {
-    if (this.busy || this.aiTurn) return;
+    if (this.busy || this.remoteTurn) return;
     const state = session().state;
-    if (state.phase !== "play" || session().isAi(state.turn.player)) return;
+    if (state.phase !== "play" || session().isRemote(state.turn.player)) return;
     const player = state.turn.player;
     const unit = this.focusUnit();
     const { moves, attacks } = this.options();
@@ -162,23 +176,30 @@ export class GameScene extends Phaser.Scene {
     return true;
   }
 
-  /** Starts the AI's turn when it is its turn to play. */
-  private maybeRunAi() {
+  /** Starts the remote player's turn (AI or online opponent) when it is theirs. */
+  private maybeRunRemote() {
     const s = session();
-    if (this.aiTurn || this.busy || s.state.phase !== "play" || !s.isAi(s.state.turn.player)) {
+    if (
+      this.remoteTurn ||
+      this.busy ||
+      s.state.phase !== "play" ||
+      !s.isRemote(s.state.turn.player)
+    ) {
       return;
     }
-    void this.runAi();
+    void this.runRemote();
   }
 
-  private async runAi() {
+  /** Plays the actions of the remote player (AI or online opponent) with their effects. */
+  private async runRemote() {
     const s = session();
-    this.aiTurn = true;
+    this.remoteTurn = true;
     this.selectedId = null;
     this.refresh();
     const player = s.state.turn.player;
     let played = 0;
-    for (const action of await s.thinkAi()) {
+    const actions = await s.remoteActions();
+    for (const action of actions) {
       if (!this.scene.isActive() || s.state.phase !== "play" || s.state.turn.player !== player) {
         break;
       }
@@ -192,11 +213,12 @@ export class GameScene extends Phaser.Scene {
       played++;
     }
     // Safety net: never leave the game stuck on the AI's turn.
-    if (s.state.phase === "play" && s.state.turn.player === player && played === 0) {
+    if (!s.online && s.state.phase === "play" && s.state.turn.player === player && played === 0) {
       await this.apply({ type: "endTurn", player });
     }
-    this.aiTurn = false;
+    this.remoteTurn = false;
     this.selectedId = null;
+    // Online, the opponent's actions arrive one by one: refresh() waits for the next ones.
     if (this.scene.isActive()) this.refresh();
   }
 
@@ -241,8 +263,8 @@ export class GameScene extends Phaser.Scene {
         ).setOrigin(0, 0.5),
       );
       this.drawActionPoints(state, x0, BOARD_Y + 52);
-      const hint = session().isAi(player)
-        ? "L'IA joue…"
+      const hint = session().isRemote(player)
+        ? `${playerName(player)} joue…`
         : focus
           ? focus.owner === player
             ? "Touche une case bleue pour te déplacer, un cadre rouge pour attaquer."
@@ -250,16 +272,15 @@ export class GameScene extends Phaser.Scene {
           : "Touche une de tes unités. Tu peux en jouer plusieurs tant qu'il te reste des points d'action.";
       this.put(addText(this, x0, BOARD_Y + 82, hint, 14, COLORS.muted).setWordWrapWidth(SIDE_W));
     }
-    if (this.message) {
-      this.put(
-        addText(this, x0, BOARD_Y + 120, this.message, 14, "#fde68a").setWordWrapWidth(SIDE_W),
-      );
+    const status = session().status() ?? this.message;
+    if (status) {
+      this.put(addText(this, x0, BOARD_Y + 120, status, 14, "#fde68a").setWordWrapWidth(SIDE_W));
     }
 
     this.drawInfoBox(focus);
     this.drawButtons(focus);
     if (state.phase === "ended") this.showGameOver();
-    this.maybeRunAi();
+    this.maybeRunRemote();
   }
 
   private drawActionPoints(state: GameState, x: number, y: number) {
@@ -461,7 +482,7 @@ export class GameScene extends Phaser.Scene {
 
   private drawButtons(focus: Unit | undefined) {
     const state = session().state;
-    if (state.phase !== "play" || session().isAi(state.turn.player)) return;
+    if (state.phase !== "play" || session().isRemote(state.turn.player)) return;
     const player = state.turn.player;
     const x0 = SIDE_X;
     const half = SIDE_W / 2 - 6;
@@ -561,9 +582,15 @@ export class GameScene extends Phaser.Scene {
       ).setOrigin(0.5),
     );
     add(
-      addButton(this, GAME_WIDTH / 2, 440, "Retour au menu", () => this.scene.start("menu"), {
+      addButton(this, GAME_WIDTH / 2, 440, "Retour au menu", () => this.leave(), {
         width: 300,
       }),
     );
+  }
+
+  private leave() {
+    session().close();
+    history.replaceState(null, "", "/");
+    this.scene.start("menu");
   }
 }

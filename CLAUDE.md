@@ -5,7 +5,8 @@ multijoueur en ligne et contre une IA. Hébergé sur Cloudflare.
 
 **Statut : prototype jouable en local à deux joueurs (moteur + draft classes/armes + personnalisation +
 partie à points d'action, capacités de classe, plateau 11 × 11).**
-IA jouable (3 niveaux). À venir : multijoueur en ligne (voir la feuille de route dans `docs/architecture.md`).
+IA jouable (3 niveaux). Multijoueur en ligne par code ou lien (Durable Object `GameRoom`). À venir :
+finitions (voir la feuille de route dans `docs/architecture.md`).
 
 ## Documentation de référence
 
@@ -27,10 +28,12 @@ TypeScript 7 strict · pnpm workspaces · Phaser 4 + Vite (client) · Cloudflare
 packages/content   données de jeu (data/*.json) + schémas Zod (src/schemas.ts)
 packages/engine    règles pures (aucune dépendance à Phaser, au DOM ou au réseau)
 apps/client        Phaser + Vite : scènes (src/scenes), plateau + effets (src/BoardView.ts, src/fx.ts), IA en Web Worker (src/ai),
-                   cartes (src/cards.ts), dessins SVG et clés de texture (src/art/)
+                   cartes (src/cards.ts), dessins SVG et clés de texture (src/art/),
+                   session locale ou en ligne (src/session.ts, src/online.ts)
 packages/ai        IA : recherche en faisceau par tour + réponse adverse (src/search.ts, evaluate.ts)
-packages/protocol  (à venir) types des messages client <-> serveur
-apps/server        Worker Cloudflare (config : wrangler.jsonc à la racine) : sert le client + /api ; Durable Objects à venir
+packages/protocol  messages client <-> serveur (schémas Zod), codes de partie
+apps/server        Worker Cloudflare (config : wrangler.jsonc à la racine) : sert le client + /api ;
+                   Durable Object GameRoom (src/GameRoom.ts) autour de la classe pure Room (src/room.ts)
 ```
 
 Moteur (`packages/engine/src`) : `types.ts` (état, actions, événements), `setup.ts` (`createGame`),
@@ -74,7 +77,8 @@ pnpm simulate     # auto-parties IA contre IA (équilibrage ; SIM_GAMES, SIM_LEV
 pnpm typecheck    # tsc dans chaque package
 pnpm lint         # Biome ; `pnpm format` corrige
 pnpm build        # build du client (apps/client/dist)
-pnpm dev:worker   # build + Worker en local (wrangler dev) sur http://localhost:8787
+pnpm dev:worker   # build + Worker en local (wrangler dev) sur http://localhost:8787 ; nécessaire pour le
+                  # multijoueur (pnpm dev relaie /api vers ce port)
 pnpm deploy:production       # déploiement Cloudflare (voir docs/deployment.md)
 pnpm deploy:preview          # Worker Preview de la branche courante
 ```

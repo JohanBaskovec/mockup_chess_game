@@ -50,6 +50,9 @@ porter **un objet** (arme, armure, kit de soin…), choisi pendant le draft ou r
    quelle carte revient à choisir où se trouve chaque classe sur la rangée de départ.
    - ❓ le leader peut-il recevoir une carte de classe ? _Par défaut : non._
    - ❓ le leader peut-il recevoir une carte d'arme ? _Par défaut : oui._
+   - ❓ en ligne, voit-on les choix de l'adversaire ? _Par défaut : non. Les deux joueurs personnalisent
+     en même temps, chacun ne voit que si l'autre a validé ; les choix sont révélés quand les deux ont
+     validé (on peut encore changer ses choix après avoir validé, tant que l'autre n'a pas validé)._
 4. **Tours et points d'action.** À chaque tour, le joueur actif dispose de **points d'action (PA)**
    qu'il répartit entre **plusieurs unités**.
    - ❓ nombre de PA. _Par défaut : 3 par tour, et 2 seulement au tout premier tour de la partie

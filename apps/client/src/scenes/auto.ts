@@ -1,10 +1,10 @@
 import { currentDrafter, getLegalActions, type PlayerId } from "@game/engine";
-import type { LocalSession } from "../session";
+import type { Session } from "../session";
 
 const random = <T>(list: T[]): T | undefined => list[Math.floor(Math.random() * list.length)];
 
 /** Finishes the draft with random picks (for quick testing). */
-export function autoDraft(session: LocalSession) {
+export function autoDraft(session: Session) {
   for (;;) {
     const player = currentDrafter(session.state);
     if (player === null) return;
@@ -17,7 +17,7 @@ export function autoDraft(session: LocalSession) {
 }
 
 /** Gives every remaining class card of `player` to a random troop, and item cards to random units. */
-export function autoAssign(session: LocalSession, player: PlayerId) {
+export function autoAssign(session: Session, player: PlayerId) {
   const unitOf = (id: string) => session.state.units.find((u) => u.id === id);
   for (;;) {
     const options = getLegalActions(session.state, player).filter(

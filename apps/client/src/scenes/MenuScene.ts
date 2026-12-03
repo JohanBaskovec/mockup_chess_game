@@ -1,10 +1,11 @@
 import type { AiLevel } from "@game/ai";
+import { isGameCode } from "@game/protocol";
 import * as Phaser from "phaser";
 import { tex } from "../art/textures";
+import { createOnlineGame } from "../online";
 import { startSession } from "../session";
 import { COLORS, GAME_WIDTH } from "../theme";
 import { addButton, addText } from "../ui";
-import { autoDraft } from "./auto";
 
 const LEVELS: [AiLevel, string][] = [
   ["easy", "Facile"],
@@ -17,6 +18,7 @@ let aiLevel: AiLevel = "normal";
 
 export class MenuScene extends Phaser.Scene {
   private levelRow!: Phaser.GameObjects.Container;
+  private status!: Phaser.GameObjects.Text;
 
   constructor() {
     super("menu");
@@ -79,19 +81,42 @@ export class MenuScene extends Phaser.Scene {
     );
     this.levelRow = this.add.container(0, 0);
     this.drawLevels();
-    addButton(
-      this,
-      cx,
-      544,
-      "Partie rapide (draft auto)",
-      () => {
-        const s = startSession();
-        autoDraft(s);
-        this.scene.start("customization");
-      },
-      { width: 420, height: 56, fontSize: 20, color: 0x0f766e },
-    );
-    addText(this, cx, 590, "En ligne : bientôt", 17, COLORS.muted).setOrigin(0.5);
+    addButton(this, cx - 107, 546, "Créer en ligne", () => void this.createOnline(), {
+      width: 206,
+      height: 56,
+      fontSize: 19,
+      color: 0x0f766e,
+    });
+    addButton(this, cx + 107, 546, "Rejoindre", () => this.joinOnline(), {
+      width: 206,
+      height: 56,
+      fontSize: 19,
+      color: 0x0f766e,
+    });
+    this.status = addText(this, cx, 594, "", 16, "#fca5a5").setOrigin(0.5);
+  }
+
+  private async createOnline() {
+    this.status.setColor(COLORS.muted).setText("Création de la partie…");
+    try {
+      const code = await createOnlineGame();
+      this.scene.start("lobby", { code });
+    } catch {
+      this.status
+        .setColor("#fca5a5")
+        .setText("Serveur injoignable (en local : lancer pnpm dev:worker).");
+    }
+  }
+
+  private joinOnline() {
+    const raw = window.prompt("Code de la partie (6 caractères) :");
+    if (raw === null) return;
+    const code = raw.trim().toUpperCase();
+    if (!isGameCode(code)) {
+      this.status.setColor("#fca5a5").setText(`Code invalide : « ${raw.trim()} »`);
+      return;
+    }
+    this.scene.start("lobby", { code });
   }
 
   /** Difficulty selector for the AI. */

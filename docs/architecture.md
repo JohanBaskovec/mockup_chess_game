@@ -95,7 +95,11 @@ Coordonnées : `x` de 0 à `largeur - 1` (colonnes), `y` de 0 à `hauteur - 1` (
 - Le client garde un `GameState` local, affiche les coups légaux venant du moteur et envoie des actions.
   - **Contre l'IA** : le client applique les actions localement ; l'IA tourne dans un Web Worker pour ne pas
     figer l'affichage.
-  - **En ligne** : le client envoie l'action au serveur et applique l'état ou l'action que le serveur confirme.
+  - **En ligne** (`apps/client/src/online.ts`, `OnlineSession`) : le client applique tout de suite ses
+    propres actions (le moteur local les a déjà validées) et les envoie ; les actions de l'adversaire
+    arrivent du serveur et attendent dans une file que la scène les joue avec leurs animations. Si le
+    serveur refuse une action, ou à la reconnexion, il renvoie la partie complète (`sync`) qui remplace
+    l'état local.
 - **Mobile d'abord** : tout doit se jouer au toucher (toucher pour sélectionner, toucher pour agir), sans
   dépendre du survol de la souris. Cibles tactiles suffisamment grandes. Plateau 11 × 11 à gauche et panneau
   d'informations à droite en mode paysage (❓ gestion du portrait : plateau en haut et panneau en
@@ -104,16 +108,29 @@ Coordonnées : `x` de 0 à `largeur - 1` (colonnes), `y` de 0 à `hauteur - 1` (
 
 ## Serveur (`apps/server`)
 
-- Un Worker qui sert le client (assets statiques) et route `/api/*` et `/ws/*`.
-- **Un Durable Object `GameRoom` par partie** :
-  - accepte les WebSockets des deux joueurs (API Hibernation pour ne pas payer le temps d'inactivité) ;
-  - valide chaque action avec `engine.applyAction` : **le serveur fait foi**, le client ne peut pas tricher ;
-  - enregistre `seed + config + actions` (ou l'état) dans le stockage du Durable Object ;
-  - diffuse les actions validées aux deux joueurs ;
-  - gère la reconnexion (renvoi de l'état complet).
-- Matchmaking, dans l'ordre : d'abord des parties privées par code ou lien, puis éventuellement une file
-  d'attente (un Durable Object `Lobby`). Comptes et classement : plus tard (D1 si besoin).
-- Les messages sont typés dans `packages/protocol` et validés avec Zod côté serveur.
+- Un Worker (`src/index.ts`) qui sert le client (assets statiques) et route `/api/*` :
+  - `POST /api/games` crée une partie et renvoie son code (6 caractères sans ambiguïté, ex. `K7QX2M`) ;
+  - `GET /api/games/:code` : 200 si la partie existe, 404 sinon ;
+  - `GET /api/games/:code/ws` : WebSocket vers le Durable Object de la partie.
+- **Un Durable Object `GameRoom` par partie** (`src/GameRoom.ts`, nommé par le code de la partie) :
+  - accepte les WebSockets (API Hibernation : on ne paie pas le temps d'inactivité) ;
+  - enregistre `seed + actions + jetons des deux sièges` dans son stockage ; l'état se reconstruit avec
+    `replay(seed, actions)` ;
+  - supprime la partie 7 jours après la dernière action (alarme).
+- Les règles du salon sont dans une classe pure, testée sans Cloudflare (`src/room.ts`, `Room`) :
+  - **sièges** : le premier jeton (aléatoire, gardé dans le `localStorage` du navigateur) prend Bleu, le
+    deuxième Rouge, les suivants regardent (spectateurs). Recharger la page redonne le même siège ;
+  - chaque action passe par `engine.applyAction` : **le serveur fait foi**. Une action refusée (pas son
+    siège, coup illégal) renvoie une erreur et la partie complète à l'expéditeur ;
+  - les actions validées sont diffusées à tous, sauf pendant la personnalisation : les choix de chaque
+    joueur restent cachés à l'adversaire et aux spectateurs (seul l'état « prêt » est diffusé), puis
+    la partie complète est envoyée à tous quand les deux ont validé.
+- Messages (`packages/protocol`, validés avec Zod) :
+  - client → serveur : `hello {version, token}`, `action {action}` ;
+  - serveur → client : `welcome` (siège, graine, actions visibles, présence), `action`, `sync`,
+    `presence`, `ready`, `error`.
+- Parties privées par code ou lien (`/?game=CODE`). Plus tard : file d'attente (un Durable Object
+  `Lobby`), comptes et classement (D1 si besoin).
 
 ## IA (`packages/ai`)
 
@@ -155,7 +172,7 @@ Coordonnées : `x` de 0 à `largeur - 1` (colonnes), `y` de 0 à `hauteur - 1` (
 ## Déploiement
 
 - Tout sur Cloudflare via Wrangler : un seul Worker (`apps/server`) qui sert les assets statiques du
-  client, l'API et, plus tard, les Durable Objects.
+  client, l'API et les Durable Objects.
 - **Production** : `wrangler deploy`. **Previews** : Worker Previews (`wrangler preview`, open beta),
   une par branche.
 - Déploiement continu par l'intégration GitHub de Cloudflare (Workers Builds) : production sur `main`,
@@ -170,17 +187,20 @@ Coordonnées : `x` de 0 à `largeur - 1` (colonnes), `y` de 0 à `hauteur - 1` (
 3. ✅ **Draft + personnalisation** (données de jeu encore provisoires).
    3b. ✅ **Points d'action, armes dans le draft, plateau 11 × 11, une capacité par classe.**
 4. ✅ **IA** (recherche en faisceau par tour + anticipation de la réponse), trois niveaux.
-5. **Multijoueur en ligne** (Durable Objects), parties privées par lien.
+5. ✅ **Multijoueur en ligne** (Durable Objects), parties privées par code ou lien.
 6. Finitions : animations, sons, PWA, matchmaking.
 
 ## État actuel
 
-- Existe : `packages/content`, `packages/engine`, `packages/ai`, `apps/client`, `apps/server` (Worker
-  minimal : assets + `/api/health`). À venir : `packages/protocol`, le multijoueur dans `apps/server`.
+- Existe : `packages/content`, `packages/engine`, `packages/ai`, `packages/protocol`, `apps/client`,
+  `apps/server` (Worker + Durable Object `GameRoom`).
+- Tester le multijoueur en local : `pnpm dev:worker` (Worker sur le port 8787), puis soit
+  http://localhost:8787 directement, soit `pnpm dev` dans un autre terminal (Vite relaie `/api` et les
+  WebSockets vers le port 8787). Ouvrir deux navigateurs (ou une fenêtre privée) pour les deux joueurs.
 - Les packages du workspace sont consommés directement en TypeScript (champ `exports` vers
   `src/index.ts`) : pas d'étape de build intermédiaire, Vite et Vitest compilent à la volée.
-- Les écrans (menu, draft, personnalisation, partie) sont faits en Phaser. Les formulaires HTML
-  viendront avec le multijoueur (pseudo, code de partie).
+- Les écrans (menu, salon, draft, personnalisation, partie) sont faits en Phaser. Le code d'une partie
+  se saisit avec `window.prompt` pour l'instant.
 - **Graphismes provisoires** : sprites, emblèmes de classe, icônes d'objets et d'obstacles sont dessinés
   en SVG dans `apps/client/src/art/svg.ts` (art original) puis convertis en textures au démarrage
   (`BootScene`). Les clés de texture sont dans `art/textures.ts` (`unit-<classe>-<joueur>`,
@@ -192,5 +212,8 @@ Coordonnées : `x` de 0 à `largeur - 1` (colonnes), `y` de 0 à `hauteur - 1` (
   dégâts, mort, destruction d'obstacle. Les helpers sont dans `apps/client/src/fx.ts`.
 - En développement (`pnpm dev`), `window.__debug` donne accès à la partie (`session()`) et au jeu
   Phaser, pour préparer des situations de test depuis la console.
-- Le client garde sa partie dans `apps/client/src/session.ts` (`LocalSession`). Une session en ligne
-  aura la même interface et enverra les actions au serveur.
+- Le client garde sa partie dans une `Session` (`apps/client/src/session.ts`) : `LocalSession` (deux
+  joueurs sur le même écran, ou contre l'IA) ou `OnlineSession` (`online.ts`). Les scènes ne
+  connaissent que l'interface : `isRemote(joueur)` dit si un joueur est joué ailleurs (IA ou
+  adversaire en ligne), `remoteActions()` attend ses actions. En ligne, le plateau est retourné pour
+  Rouge, pour que chacun voie son camp en bas.
