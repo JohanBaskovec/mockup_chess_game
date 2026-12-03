@@ -14,9 +14,9 @@
     "typecheck": "pnpm -r typecheck",
     "lint": "biome check .",
     "format": "biome check --write .",
-    "deploy:production": "scripts/deploy.sh production",
-    "deploy:preview": "scripts/deploy.sh preview",
-    "deploy:delete-preview": "scripts/deploy.sh delete-preview",
+    "deploy:production": "pnpm build && wrangler deploy",
+    "deploy:preview": "pnpm build && wrangler preview",
+    "deploy:delete-preview": "wrangler preview delete",
     "dev:worker": "pnpm build && wrangler dev"
   },
   "devDependencies": {
