@@ -25,7 +25,8 @@ TypeScript 7 strict · pnpm workspaces · Phaser 4 + Vite (client) · Cloudflare
 ```
 packages/content   données de jeu (data/*.json) + schémas Zod (src/schemas.ts)
 packages/engine    règles pures (aucune dépendance à Phaser, au DOM ou au réseau)
-apps/client        Phaser + Vite (scènes dans src/scenes, plateau dans src/BoardView.ts)
+apps/client        Phaser + Vite : scènes (src/scenes), plateau + effets (src/BoardView.ts, src/fx.ts),
+                   cartes (src/cards.ts), dessins SVG et clés de texture (src/art/)
 packages/ai        (à venir) IA minimax / alpha-beta, dépend de engine
 packages/protocol  (à venir) types des messages client <-> serveur
 apps/server        Worker Cloudflare (config : wrangler.jsonc à la racine) : sert le client + /api ; Durable Objects à venir

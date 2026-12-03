@@ -17,6 +17,8 @@ export const COLORS = {
   leaderRing: 0xfacc15,
   obstacle: { crate: 0x92400e, sandbags: 0xa16207, wall: 0x64748b } as Record<string, number>,
   item: 0xfde047,
+  itemBg: 0xfef3c7,
+  itemBorder: 0xd97706,
   move: 0x22d3ee,
   attack: 0xf43f5e,
   splash: 0xfb923c,

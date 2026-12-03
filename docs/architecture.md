@@ -153,5 +153,16 @@ Coordonnées : `x` de 0 à `largeur - 1` (colonnes), `y` de 0 à `hauteur - 1` (
   `src/index.ts`) : pas d'étape de build intermédiaire, Vite et Vitest compilent à la volée.
 - Les écrans (menu, draft, personnalisation, partie) sont faits en Phaser. Les formulaires HTML
   viendront avec le multijoueur (pseudo, code de partie).
+- **Graphismes provisoires** : sprites, emblèmes de classe, icônes d'objets et d'obstacles sont dessinés
+  en SVG dans `apps/client/src/art/svg.ts` (art original) puis convertis en textures au démarrage
+  (`BootScene`). Les clés de texture sont dans `art/textures.ts` (`unit-<classe>-<joueur>`,
+  `item-<id>`, `obstacle-<id>`, `emblem-<classe>`…) : de vrais dessins pourront remplacer ces textures
+  en chargeant des images sous les mêmes clés. Une classe, un objet ou un obstacle sans dessin dédié a
+  un visuel générique.
+- **Effets** : `BoardView` garde un sprite par unité, obstacle et objet, et joue les événements du
+  moteur (`GameEvent`) avant d'afficher le nouvel état : déplacement, ramassage, soin, tir et
+  dégâts, mort, destruction d'obstacle. Les helpers sont dans `apps/client/src/fx.ts`.
+- En développement (`pnpm dev`), `window.__debug` donne accès à la partie (`session()`) et au jeu
+  Phaser, pour préparer des situations de test depuis la console.
 - Le client garde sa partie dans `apps/client/src/session.ts` (`LocalSession`). Une session en ligne
   aura la même interface et enverra les actions au serveur.

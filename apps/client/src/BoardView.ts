@@ -1,6 +1,8 @@
-import type { AttackOption, GameState, Pos } from "@game/engine";
-import { itemsAt } from "@game/engine";
+import type { AttackOption, GameEvent, GameState, PlayerId, Pos } from "@game/engine";
+import { leaderStart } from "@game/engine";
 import type * as Phaser from "phaser";
+import { classColor, tex } from "./art/textures";
+import { burst, flash, floatText, ring, shake, tween, wait } from "./fx";
 import { COLORS, FONT } from "./theme";
 
 export interface BoardHighlights {
@@ -11,13 +13,56 @@ export interface BoardHighlights {
   activeUnitIds?: Set<string>;
 }
 
+interface UnitView {
+  root: Phaser.GameObjects.Container;
+  sprite: Phaser.GameObjects.Image;
+  hpFill: Phaser.GameObjects.Rectangle;
+  badge: Phaser.GameObjects.Container;
+  badgeIcon: Phaser.GameObjects.Image;
+  selection: Phaser.GameObjects.Arc;
+  textureKey: string;
+  itemId: string | null;
+  hp: number;
+}
+
+interface ObstacleView {
+  root: Phaser.GameObjects.Container;
+  sprite: Phaser.GameObjects.Image;
+  hpFill: Phaser.GameObjects.Rectangle;
+  hpText: Phaser.GameObjects.Text;
+  hp: number;
+}
+
+interface ItemView {
+  root: Phaser.GameObjects.Container;
+  count: Phaser.GameObjects.Text;
+  itemId: string;
+  pos: Pos;
+}
+
+const HP_COLORS = { high: 0x4ade80, mid: 0xfacc15, low: 0xf87171 };
+
+function hpColor(ratio: number): number {
+  return ratio > 0.5 ? HP_COLORS.high : ratio > 0.25 ? HP_COLORS.mid : HP_COLORS.low;
+}
+
 /**
- * Draws the board, obstacles, items and units. Player 0 is at the bottom of the screen.
- * The view is rebuilt from the state on every `render`: the state is the single source of truth.
+ * Draws the board, obstacles, items and units, and plays effects for game events.
+ * Player 0 is at the bottom of the screen. Sprites persist between renders so changes can be
+ * animated; `render` always ends in the exact state given (the state is the source of truth).
  */
 export class BoardView {
-  private readonly layer: Phaser.GameObjects.Container;
+  private readonly obstacleLayer: Phaser.GameObjects.Container;
+  private readonly itemLayer: Phaser.GameObjects.Container;
+  private readonly moveLayer: Phaser.GameObjects.Container;
+  private readonly unitLayer: Phaser.GameObjects.Container;
+  private readonly attackLayer: Phaser.GameObjects.Container;
+  readonly fxLayer: Phaser.GameObjects.Container;
+  private readonly units = new Map<string, UnitView>();
+  private readonly obstacles = new Map<string, ObstacleView>();
+  private readonly items = new Map<string, ItemView>();
   private clickHandler: ((pos: Pos) => void) | null = null;
+  private rendered = false;
 
   constructor(
     private readonly scene: Phaser.Scene,
@@ -28,7 +73,12 @@ export class BoardView {
     readonly rows: number,
   ) {
     this.drawGrid();
-    this.layer = scene.add.container(0, 0);
+    this.obstacleLayer = scene.add.container(0, 0);
+    this.itemLayer = scene.add.container(0, 0);
+    this.moveLayer = scene.add.container(0, 0);
+    this.unitLayer = scene.add.container(0, 0);
+    this.attackLayer = scene.add.container(0, 0);
+    this.fxLayer = scene.add.container(0, 0);
     const zone = scene.add
       .zone(x, y, cols * cell, rows * cell)
       .setOrigin(0)
@@ -60,129 +110,562 @@ export class BoardView {
 
   private drawGrid() {
     const g = this.scene.add.graphics();
+    const c = this.cell;
+    g.fillStyle(0x020617, 1);
+    g.fillRoundedRect(this.x - 8, this.y - 8, this.cols * c + 16, this.rows * c + 16, 10);
     for (let y = 0; y < this.rows; y++) {
       for (let x = 0; x < this.cols; x++) {
         const home = y === 0 ? 0 : y === this.rows - 1 ? 1 : null;
         const base = (x + y) % 2 === 0 ? COLORS.cellDark : COLORS.cellLight;
-        g.fillStyle(home === null ? base : COLORS.homeRow[home], 1);
         const s = this.toScreen({ x, y });
-        g.fillRect(s.x - this.cell / 2, s.y - this.cell / 2, this.cell, this.cell);
+        g.fillStyle(home === null ? base : COLORS.homeRow[home], 1);
+        g.fillRect(s.x - c / 2, s.y - c / 2, c, c);
+        // Subtle bevel.
+        g.fillStyle(0xffffff, 0.04);
+        g.fillRect(s.x - c / 2, s.y - c / 2, c, 2);
+        g.fillStyle(0x000000, 0.12);
+        g.fillRect(s.x - c / 2, s.y + c / 2 - 2, c, 2);
       }
     }
+    // Leader starting cells: reaching the enemy one wins the game.
+    for (const owner of [0, 1] as const) {
+      const s = this.toScreen(leaderStart(owner, this.cols, this.rows));
+      g.lineStyle(3, COLORS.leaderRing, 0.6);
+      g.strokeRect(s.x - c / 2 + 3, s.y - c / 2 + 3, c - 6, c - 6);
+    }
     g.lineStyle(2, COLORS.panelBorder, 1);
-    g.strokeRect(this.x, this.y, this.cols * this.cell, this.rows * this.cell);
+    g.strokeRect(this.x, this.y, this.cols * c, this.rows * c);
   }
 
+  // --- Rendering ---------------------------------------------------------------------------
+
   render(state: GameState, h: BoardHighlights = {}) {
-    this.layer.removeAll(true);
-    const add = <T extends Phaser.GameObjects.GameObject>(o: T) => {
-      this.layer.add(o);
-      return o;
-    };
+    this.syncObstacles(state);
+    this.syncItems(state);
+    this.syncUnits(state, h);
+    this.drawHighlights(h);
+    this.rendered = true;
+  }
+
+  private syncObstacles(state: GameState) {
     const c = this.cell;
-    const text = (x: number, y: number, value: string, size: number, color = "#ffffff") =>
-      add(
-        this.scene.add
-          .text(x, y, value, { fontFamily: FONT, fontSize: `${size}px`, color, fontStyle: "bold" })
-          .setOrigin(0.5)
-          .setResolution(2),
-      );
-
-    // Enemy leader starting cells (victory squares).
-    for (const owner of [0, 1] as const) {
-      const s = this.toScreen({ x: (this.cols - 1) / 2, y: owner === 0 ? 0 : this.rows - 1 });
-      add(
-        this.scene.add.rectangle(s.x, s.y, c - 6, c - 6).setStrokeStyle(2, COLORS.leaderRing, 0.5),
-      );
+    const alive = new Set(state.obstacles.map((o) => o.id));
+    for (const [id, view] of this.obstacles) {
+      if (!alive.has(id)) {
+        view.root.destroy();
+        this.obstacles.delete(id);
+      }
     }
-
     for (const o of state.obstacles) {
-      const s = this.toScreen(o.pos);
-      const type = state.content.obstacles[o.typeId];
-      add(
-        this.scene.add
-          .rectangle(s.x, s.y, c * 0.86, c * 0.86, COLORS.obstacle[o.typeId] ?? 0x64748b)
-          .setStrokeStyle(2, 0x000000, 0.4),
-      );
-      text(s.x, s.y - c * 0.12, type?.shortName ?? "?", c * 0.26);
-      text(s.x, s.y + c * 0.2, `${o.hp}`, c * 0.2, "#fef3c7");
+      const maxHp = state.content.obstacles[o.typeId]?.maxHp ?? o.hp;
+      let view = this.obstacles.get(o.id);
+      if (!view) {
+        const s = this.toScreen(o.pos);
+        const sprite = this.scene.add
+          .image(0, 0, tex.obstacle(o.typeId))
+          .setDisplaySize(c * 0.94, c * 0.94);
+        const barW = c * 0.56;
+        const hpBg = this.scene.add.rectangle(-c * 0.06, c * 0.36, barW, 6, 0x000000, 0.7);
+        const hpFill = this.scene.add
+          .rectangle(-c * 0.06 - barW / 2, c * 0.36, barW, 4, hpColor(1))
+          .setOrigin(0, 0.5);
+        const hpText = this.scene.add
+          .text(c * 0.3, c * 0.36, `${o.hp}`, {
+            fontFamily: FONT,
+            fontSize: "12px",
+            color: "#fef3c7",
+            fontStyle: "bold",
+            stroke: "#000",
+            strokeThickness: 3,
+          })
+          .setOrigin(0.5)
+          .setResolution(2);
+        const root = this.scene.add.container(s.x, s.y, [sprite, hpBg, hpFill, hpText]);
+        this.obstacleLayer.add(root);
+        view = { root, sprite, hpFill, hpText, hp: o.hp };
+        this.obstacles.set(o.id, view);
+      }
+      this.updateBar(view.hpFill, view.hp, o.hp, maxHp, c * 0.56);
+      view.hp = o.hp;
+      view.hpText.setText(`${o.hp}`);
     }
+  }
 
-    const seen = new Set<string>();
+  private syncItems(state: GameState) {
+    const c = this.cell;
+    // Only the top item of each cell is shown, with the stack size.
+    const top = new Map<string, { id: string; itemId: string; pos: Pos; count: number }>();
     for (const g of state.groundItems) {
       const key = `${g.pos.x},${g.pos.y}`;
-      if (seen.has(key)) continue;
-      seen.add(key);
-      const stack = itemsAt(state, g.pos);
-      const top = stack[stack.length - 1];
-      if (!top) continue;
-      const item = state.content.items[top.itemId];
-      const s = this.toScreen(g.pos);
-      const ix = s.x - c * 0.26;
-      const iy = s.y + c * 0.26;
-      add(
-        this.scene.add
-          .rectangle(ix, iy, c * 0.42, c * 0.36, COLORS.item)
-          .setStrokeStyle(1, 0x000000, 0.5),
-      );
-      text(ix, iy, item?.shortName ?? "?", c * 0.2, "#1f2937");
-      if (stack.length > 1)
-        text(ix + c * 0.22, iy - c * 0.18, `×${stack.length}`, c * 0.16, "#fde047");
+      const count = (top.get(key)?.count ?? 0) + 1;
+      top.set(key, { id: g.id, itemId: g.itemId, pos: g.pos, count });
     }
+    const shown = new Set([...top.values()].map((t) => t.id));
+    for (const [id, view] of this.items) {
+      if (!shown.has(id)) {
+        view.root.destroy();
+        this.items.delete(id);
+      }
+    }
+    for (const t of top.values()) {
+      let view = this.items.get(t.id);
+      if (!view) {
+        const s = this.toScreen(t.pos);
+        const ox = -c * 0.25;
+        const oy = c * 0.24;
+        const bg = this.scene.add
+          .circle(ox, oy, c * 0.22, COLORS.itemBg, 1)
+          .setStrokeStyle(2, COLORS.itemBorder, 1);
+        const icon = this.scene.add
+          .image(ox, oy, tex.item(t.itemId))
+          .setDisplaySize(c * 0.4, c * 0.4);
+        const count = this.scene.add
+          .text(ox + c * 0.2, oy - c * 0.16, "", {
+            fontFamily: FONT,
+            fontSize: "12px",
+            color: "#fde047",
+            fontStyle: "bold",
+            stroke: "#000",
+            strokeThickness: 3,
+          })
+          .setOrigin(0.5)
+          .setResolution(2);
+        const root = this.scene.add.container(s.x, s.y, [bg, icon, count]);
+        this.itemLayer.add(root);
+        view = { root, count, itemId: t.itemId, pos: t.pos };
+        this.items.set(t.id, view);
+        if (this.rendered) {
+          // Dropped items pop in.
+          root.setScale(0);
+          this.scene.tweens.add({ targets: root, scale: 1, duration: 300, ease: "Back.easeOut" });
+        }
+      }
+      view.count.setText(t.count > 1 ? `×${t.count}` : "");
+    }
+  }
 
+  private syncUnits(state: GameState, h: BoardHighlights) {
+    const c = this.cell;
+    const alive = new Set(state.units.map((u) => u.id));
+    for (const [id, view] of this.units) {
+      if (!alive.has(id)) {
+        view.root.destroy();
+        this.units.delete(id);
+      }
+    }
+    for (const u of state.units) {
+      const maxHp = state.content.classes[u.classId]?.maxHp ?? u.hp;
+      const textureKey = tex.unit(u.classId, u.owner, u.isLeader);
+      const s = this.toScreen(u.pos);
+      let view = this.units.get(u.id);
+      if (!view) {
+        const selection = this.scene.add
+          .circle(0, 0, c * 0.47)
+          .setStrokeStyle(3, COLORS.selected, 1)
+          .setVisible(false);
+        const sprite = this.scene.add.image(0, 0, textureKey).setDisplaySize(c * 0.9, c * 0.9);
+        const barW = c * 0.62;
+        const hpBg = this.scene.add.rectangle(0, c * 0.42, barW + 2, 7, 0x000000, 0.75);
+        const hpFill = this.scene.add
+          .rectangle(-barW / 2, c * 0.42, barW, 5, hpColor(u.hp / maxHp))
+          .setOrigin(0, 0.5);
+        const badgeBg = this.scene.add
+          .circle(0, 0, c * 0.18, COLORS.itemBg, 1)
+          .setStrokeStyle(2, COLORS.itemBorder, 1);
+        const badgeIcon = this.scene.add
+          .image(0, 0, "__DEFAULT")
+          .setDisplaySize(c * 0.28, c * 0.28);
+        const badge = this.scene.add
+          .container(c * 0.3, -c * 0.3, [badgeBg, badgeIcon])
+          .setVisible(false);
+        const root = this.scene.add.container(s.x, s.y, [selection, sprite, hpBg, hpFill, badge]);
+        this.unitLayer.add(root);
+        view = {
+          root,
+          sprite,
+          hpFill,
+          badge,
+          badgeIcon,
+          selection,
+          textureKey,
+          itemId: null,
+          hp: u.hp,
+        };
+        this.units.set(u.id, view);
+      }
+      view.root.setPosition(s.x, s.y);
+      if (view.textureKey !== textureKey) {
+        view.sprite.setTexture(textureKey).setDisplaySize(c * 0.9, c * 0.9);
+        view.textureKey = textureKey;
+      }
+      if (view.itemId !== u.itemId) {
+        view.itemId = u.itemId;
+        view.badge.setVisible(u.itemId !== null);
+        if (u.itemId)
+          view.badgeIcon.setTexture(tex.item(u.itemId)).setDisplaySize(c * 0.28, c * 0.28);
+      }
+      this.updateBar(view.hpFill, view.hp, u.hp, maxHp, c * 0.62);
+      view.hp = u.hp;
+      const selected = h.selectedUnitId === u.id;
+      if (selected !== view.selection.visible) {
+        view.selection.setVisible(selected);
+        this.scene.tweens.killTweensOf(view.selection);
+        if (selected) {
+          view.selection.setAlpha(1);
+          this.scene.tweens.add({
+            targets: view.selection,
+            alpha: 0.35,
+            duration: 600,
+            yoyo: true,
+            repeat: -1,
+          });
+        }
+      }
+      view.root.setAlpha(h.activeUnitIds && !h.activeUnitIds.has(u.id) ? 0.5 : 1);
+    }
+  }
+
+  private updateBar(
+    bar: Phaser.GameObjects.Rectangle,
+    oldHp: number,
+    hp: number,
+    maxHp: number,
+    width: number,
+  ) {
+    const ratio = Math.max(0, Math.min(1, hp / maxHp));
+    bar.setFillStyle(hpColor(ratio));
+    if (this.rendered && oldHp !== hp) {
+      this.scene.tweens.add({
+        targets: bar,
+        width: width * ratio,
+        duration: 350,
+        ease: "Cubic.easeOut",
+      });
+    } else {
+      bar.width = width * ratio;
+    }
+  }
+
+  private drawHighlights(h: BoardHighlights) {
+    const c = this.cell;
+    this.moveLayer.removeAll(true);
+    this.attackLayer.removeAll(true);
     for (const p of h.moveTargets ?? []) {
       const s = this.toScreen(p);
-      add(this.scene.add.circle(s.x, s.y, c * 0.14, COLORS.move, 0.85));
+      const dot = this.scene.add
+        .circle(s.x, s.y, c * 0.13, COLORS.move, 0.85)
+        .setStrokeStyle(2, 0xffffff, 0.5);
+      this.moveLayer.add(dot);
     }
-
     for (const option of h.attackOptions ?? []) {
       for (const hit of option.hits) {
         if (hit.pos.x === option.target.x && hit.pos.y === option.target.y) continue;
         const s = this.toScreen(hit.pos);
-        add(
-          this.scene.add.rectangle(s.x, s.y, c - 10, c - 10).setStrokeStyle(2, COLORS.splash, 0.6),
+        this.attackLayer.add(
+          this.scene.add.rectangle(s.x, s.y, c - 12, c - 12).setStrokeStyle(2, COLORS.splash, 0.7),
         );
       }
       const s = this.toScreen(option.target);
-      add(this.scene.add.rectangle(s.x, s.y, c - 4, c - 4).setStrokeStyle(4, COLORS.attack, 1));
+      const frame = this.scene.add
+        .rectangle(s.x, s.y, c - 4, c - 4)
+        .setStrokeStyle(4, COLORS.attack, 1);
+      this.attackLayer.add(frame);
+      this.scene.tweens.add({ targets: frame, alpha: 0.45, duration: 500, yoyo: true, repeat: -1 });
     }
+  }
 
-    for (const u of state.units) {
-      const s = this.toScreen(u.pos);
-      const unitClass = state.content.classes[u.classId];
-      const dim = h.activeUnitIds !== undefined && !h.activeUnitIds.has(u.id);
-      const alpha = dim ? 0.55 : 1;
-      const r = c * 0.36;
-      if (h.selectedUnitId === u.id) {
-        add(this.scene.add.circle(s.x, s.y, r + 6, COLORS.selected, 0.9));
-      }
-      const body = add(this.scene.add.circle(s.x, s.y, r, COLORS.player[u.owner], alpha));
-      if (u.isLeader) body.setStrokeStyle(4, COLORS.leaderRing, 1);
-      else body.setStrokeStyle(2, 0x000000, 0.5);
-      text(
-        s.x,
-        s.y - 2,
-        u.isLeader ? "★" : (unitClass?.shortName ?? "?"),
-        c * (u.isLeader ? 0.34 : 0.26),
-      ).setAlpha(alpha);
+  // --- Effects -----------------------------------------------------------------------------
 
-      // HP bar.
-      const maxHp = unitClass?.maxHp ?? u.hp;
-      const bw = c * 0.7;
-      const by = s.y + r + 4;
-      add(this.scene.add.rectangle(s.x, by, bw, 5, 0x000000, 0.6));
-      const ratio = Math.max(0, Math.min(1, u.hp / maxHp));
-      const hpColor = ratio > 0.5 ? 0x4ade80 : ratio > 0.25 ? 0xfacc15 : 0xf87171;
-      add(this.scene.add.rectangle(s.x - bw / 2, by, bw * ratio, 5, hpColor).setOrigin(0, 0.5));
-
-      // Carried item badge.
-      if (u.itemId) {
-        const item = state.content.items[u.itemId];
-        const bx = s.x + r * 0.8;
-        const byy = s.y - r * 0.8;
-        add(this.scene.add.circle(bx, byy, c * 0.16, COLORS.item).setStrokeStyle(1, 0x000000, 0.6));
-        text(bx, byy, item?.shortName ?? "?", c * 0.15, "#1f2937");
+  /** Plays the effects of `events` (from the state currently drawn). Call `render` afterwards. */
+  async animate(events: GameEvent[], before: GameState) {
+    for (const e of events) {
+      switch (e.type) {
+        case "moved":
+          await this.animateMove(e.unitId, e.to);
+          break;
+        case "pickedUp":
+          await this.animatePickup(e.unitId, e.itemId, before);
+          break;
+        case "healed":
+          if (e.amount > 0) this.animateHeal(e.unitId, e.amount);
+          break;
+        case "attacked":
+          await this.animateAttack(e.unitId, e.hits);
+          break;
+        case "unitKilled":
+          await this.animateDeath(e.unitId, before);
+          break;
+        case "obstacleDestroyed":
+          await this.animateObstacleDestroyed(e.obstacleId, before);
+          break;
+        default:
+          break;
       }
     }
+  }
+
+  private async animateMove(unitId: string, to: Pos) {
+    const view = this.units.get(unitId);
+    if (!view) return;
+    const s = this.toScreen(to);
+    await tween(this.scene, {
+      targets: view.root,
+      x: s.x,
+      y: s.y,
+      duration: 220,
+      ease: "Quad.easeOut",
+    });
+    burst(this.scene, this.fxLayer, s.x, s.y + this.cell * 0.3, {
+      texture: "smoke",
+      count: 5,
+      speed: 40,
+      scale: 0.35,
+      lifespan: 350,
+    });
+  }
+
+  private async animatePickup(unitId: string, itemId: string, before: GameState) {
+    const view = this.units.get(unitId);
+    if (!view) return;
+    const name = before.content.items[itemId]?.name ?? itemId;
+    const ground = [...this.items.entries()].find(
+      ([, v]) =>
+        v.itemId === itemId &&
+        this.toScreen(v.pos).x === view.root.x &&
+        this.toScreen(v.pos).y === view.root.y,
+    );
+    if (ground) {
+      const [id, itemView] = ground;
+      this.items.delete(id);
+      itemView.root.setDepth(10);
+      await tween(this.scene, {
+        targets: itemView.root,
+        x: view.root.x + this.cell * 0.5,
+        y: view.root.y - this.cell * 0.05,
+        scale: 0.7,
+        alpha: 0.2,
+        duration: 260,
+        ease: "Back.easeIn",
+      });
+      itemView.root.destroy();
+    }
+    ring(this.scene, this.fxLayer, view.root.x, view.root.y, COLORS.item, 26);
+    burst(this.scene, this.fxLayer, view.root.x, view.root.y, {
+      tint: COLORS.item,
+      count: 10,
+      speed: 120,
+      scale: 0.3,
+    });
+    void floatText(
+      this.scene,
+      this.fxLayer,
+      view.root.x,
+      view.root.y - this.cell * 0.4,
+      `+ ${name}`,
+      "#fde047",
+      18,
+    );
+    this.scene.tweens.add({
+      targets: view.badge,
+      scale: { from: 1.8, to: 1 },
+      duration: 350,
+      ease: "Back.easeOut",
+    });
+    await wait(this.scene, 200);
+  }
+
+  private animateHeal(unitId: string, amount: number) {
+    const view = this.units.get(unitId);
+    if (!view) return;
+    ring(this.scene, this.fxLayer, view.root.x, view.root.y, 0x4ade80, 28);
+    burst(this.scene, this.fxLayer, view.root.x, view.root.y, {
+      tint: 0x4ade80,
+      count: 12,
+      speed: 90,
+      scale: 0.35,
+      gravityY: -120,
+    });
+    void floatText(
+      this.scene,
+      this.fxLayer,
+      view.root.x + 14,
+      view.root.y - this.cell * 0.2,
+      `+${amount}`,
+      "#4ade80",
+      24,
+    );
+  }
+
+  private async animateAttack(
+    unitId: string,
+    hits: { kind: "unit" | "obstacle"; id: string; pos: Pos; damage: number }[],
+  ) {
+    const attacker = this.units.get(unitId);
+    if (!attacker) return;
+    const from = { x: attacker.root.x, y: attacker.root.y };
+    const first = hits[0];
+    if (first) {
+      // Recoil towards the target.
+      const t = this.toScreen(first.pos);
+      const len = Math.hypot(t.x - from.x, t.y - from.y) || 1;
+      void tween(this.scene, {
+        targets: attacker.root,
+        x: from.x + ((t.x - from.x) / len) * 8,
+        y: from.y + ((t.y - from.y) / len) * 8,
+        duration: 70,
+        yoyo: true,
+        ease: "Quad.easeOut",
+      });
+    }
+    burst(this.scene, this.fxLayer, from.x, from.y, {
+      tint: [0xfde047, 0xfb923c],
+      count: 8,
+      speed: 110,
+      scale: 0.35,
+      lifespan: 220,
+    });
+    const tracers = this.scene.add.graphics();
+    this.fxLayer.add(tracers);
+    for (const hit of hits) {
+      const t = this.toScreen(hit.pos);
+      tracers.lineStyle(5, 0xfb923c, 0.5);
+      tracers.lineBetween(from.x, from.y, t.x, t.y);
+      tracers.lineStyle(2, 0xfef9c3, 1);
+      tracers.lineBetween(from.x, from.y, t.x, t.y);
+    }
+    this.scene.tweens.add({
+      targets: tracers,
+      alpha: 0,
+      duration: 260,
+      onComplete: () => tracers.destroy(),
+    });
+    await wait(this.scene, 90);
+
+    await Promise.all(
+      hits.map(async (hit) => {
+        const s = this.toScreen(hit.pos);
+        const target = hit.kind === "unit" ? this.units.get(hit.id) : this.obstacles.get(hit.id);
+        burst(this.scene, this.fxLayer, s.x, s.y, {
+          tint: [0xfde047, 0xf97316, 0xffffff],
+          count: 14,
+          speed: 170,
+          scale: 0.4,
+        });
+        void floatText(
+          this.scene,
+          this.fxLayer,
+          s.x,
+          s.y - this.cell * 0.3,
+          `-${hit.damage}`,
+          "#f87171",
+          26,
+        );
+        if (!target) return;
+        flash(this.scene, target.sprite, hit.kind === "unit" ? 0xff3b3b : 0xffffff);
+        await shake(this.scene, target.root, hit.kind === "unit" ? 6 : 3);
+      }),
+    );
+    await wait(this.scene, 120);
+  }
+
+  private async animateDeath(unitId: string, before: GameState) {
+    const view = this.units.get(unitId);
+    if (!view) return;
+    this.units.delete(unitId);
+    const owner: PlayerId = before.units.find((u) => u.id === unitId)?.owner ?? 0;
+    burst(this.scene, this.fxLayer, view.root.x, view.root.y, {
+      texture: "smoke",
+      count: 10,
+      speed: 70,
+      scale: 0.8,
+      lifespan: 700,
+    });
+    burst(this.scene, this.fxLayer, view.root.x, view.root.y, {
+      texture: "debris",
+      tint: COLORS.player[owner],
+      count: 10,
+      speed: 160,
+      scale: 0.18,
+      lifespan: 600,
+      gravityY: 300,
+    });
+    await tween(this.scene, {
+      targets: view.root,
+      alpha: 0,
+      scale: 0.4,
+      angle: 35,
+      duration: 380,
+      ease: "Cubic.easeIn",
+    });
+    view.root.destroy();
+  }
+
+  private async animateObstacleDestroyed(obstacleId: string, before: GameState) {
+    const view = this.obstacles.get(obstacleId);
+    if (!view) return;
+    this.obstacles.delete(obstacleId);
+    const typeId = before.obstacles.find((o) => o.id === obstacleId)?.typeId ?? "";
+    burst(this.scene, this.fxLayer, view.root.x, view.root.y, {
+      texture: "debris",
+      tint: COLORS.obstacle[typeId] ?? 0x94a3b8,
+      count: 16,
+      speed: 200,
+      scale: 0.22,
+      lifespan: 650,
+      gravityY: 350,
+    });
+    burst(this.scene, this.fxLayer, view.root.x, view.root.y, {
+      texture: "smoke",
+      count: 8,
+      speed: 60,
+      scale: 0.9,
+      lifespan: 800,
+    });
+    await tween(this.scene, {
+      targets: view.root,
+      alpha: 0,
+      scale: 0.6,
+      duration: 300,
+      ease: "Cubic.easeIn",
+    });
+    view.root.destroy();
+  }
+
+  /** Effect played when a class card is given to a unit (customization). */
+  playAssign(unitId: string, classId: string, label: string) {
+    const view = this.units.get(unitId);
+    if (!view) return;
+    const color = classColor(classId);
+    const base = (this.cell * 0.9) / view.sprite.width;
+    this.scene.tweens.killTweensOf(view.sprite);
+    view.sprite.setScale(base * 1.5);
+    this.scene.tweens.add({
+      targets: view.sprite,
+      scale: base,
+      duration: 420,
+      ease: "Back.easeOut",
+    });
+    ring(this.scene, this.fxLayer, view.root.x, view.root.y, color, 30, 500);
+    burst(this.scene, this.fxLayer, view.root.x, view.root.y, {
+      tint: [color, 0xffffff],
+      count: 16,
+      speed: 150,
+      scale: 0.35,
+    });
+    void floatText(
+      this.scene,
+      this.fxLayer,
+      view.root.x,
+      view.root.y - this.cell * 0.45,
+      label,
+      "#ffffff",
+      16,
+    );
+  }
+
+  /** Screen position of a unit sprite, if it is on the board. */
+  unitScreenPos(unitId: string): { x: number; y: number } | null {
+    const view = this.units.get(unitId);
+    return view ? { x: view.root.x, y: view.root.y } : null;
   }
 }
