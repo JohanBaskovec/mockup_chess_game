@@ -10,6 +10,7 @@
     "dev": "pnpm --filter client dev",
     "build": "pnpm --filter client build",
     "test": "vitest run",
+    "simulate": "vitest run -c packages/ai/vitest.sim.config.ts --silent=false",
     "test:watch": "vitest",
     "typecheck": "pnpm -r typecheck",
     "lint": "biome check .",

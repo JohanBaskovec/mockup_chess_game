@@ -171,7 +171,7 @@ joueur peut toujours finir son tour sans jouer._
 - **Le seul hasard est la génération initiale du plateau.** Ensuite, la partie est entièrement
   déterministe (dégâts fixes). Conséquences techniques :
   - une partie se rejoue à l'identique à partir de `graine + configuration + liste des actions` ;
-  - l'IA peut utiliser une recherche classique de type minimax / alpha-beta.
+  - l'IA peut explorer les coups sans aléa (voir `docs/architecture.md`, section IA).
 
 ## Récapitulatif des questions ouvertes
 

@@ -46,6 +46,8 @@ export class DraftScene extends Phaser.Scene {
   private root!: Phaser.GameObjects.Container;
   private fx!: Phaser.GameObjects.Container;
   private busy = false;
+  /** Cards on screen, by `kind:id`, so that the AI's pick can be animated. */
+  private cards = new Map<string, Phaser.GameObjects.Container>();
 
   constructor() {
     super("draft");
@@ -78,6 +80,8 @@ export class DraftScene extends Phaser.Scene {
       return o;
     };
     const drafter = currentDrafter(state) as PlayerId;
+    const aiTurn = s.isAi(drafter);
+    this.cards.clear();
     const { draft } = state.ruleset;
     const total = picksPerPlayer(state) * 2;
 
@@ -87,7 +91,7 @@ export class DraftScene extends Phaser.Scene {
         this,
         GAME_WIDTH / 2,
         62,
-        `${playerName(drafter)} choisit une carte  ·  choix ${state.draft.picksMade + 1}/${total}`,
+        `${playerName(drafter)} ${aiTurn ? "réfléchit…" : "choisit une carte"}  ·  choix ${state.draft.picksMade + 1}/${total}`,
         21,
         COLORS.playerText[drafter],
         true,
@@ -126,7 +130,8 @@ export class DraftScene extends Phaser.Scene {
             dimmed: !available,
           }).setScale(CARD_SCALE),
         );
-        if (!available) return;
+        this.cards.set(`${row.kind}:${id}`, card);
+        if (!available || aiTurn) return;
         card.setInteractive({ useHandCursor: true });
         card.on("pointerover", () => this.tweens.add({ targets: card, y: y - 6, duration: 120 }));
         card.on("pointerout", () =>
@@ -175,6 +180,17 @@ export class DraftScene extends Phaser.Scene {
         { width: 200, height: 44, fontSize: 17, color: 0x0f766e },
       ),
     );
+    if (aiTurn && !this.busy) void this.aiPick();
+  }
+
+  private async aiPick() {
+    this.busy = true;
+    const s = session();
+    const [action] = await s.thinkAi();
+    this.busy = false;
+    if (!this.scene.isActive() || action?.type !== "draftPick") return;
+    const card = this.cards.get(`${action.kind}:${action.id}`);
+    if (card) await this.pick(action.player, action.kind, action.id, card);
   }
 
   private tokenX(index: number): number {

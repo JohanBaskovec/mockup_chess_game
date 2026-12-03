@@ -31,6 +31,13 @@ export const COLORS = {
 
 export const PLAYER_NAMES = ["Joueur Bleu", "Joueur Rouge"] as const;
 
+let names: readonly [string, string] = PLAYER_NAMES;
+
+/** Overrides the player names for the current game (e.g. against the AI). null = defaults. */
+export function setPlayerNames(value: readonly [string, string] | null) {
+  names = value ?? PLAYER_NAMES;
+}
+
 export function playerName(p: PlayerId): string {
-  return PLAYER_NAMES[p];
+  return names[p];
 }

@@ -46,7 +46,38 @@ export class CustomizationScene extends Phaser.Scene {
     this.ui = this.add.container(0, 0);
     this.selected = this.firstAvailable();
     this.refresh();
-    this.announce();
+    this.next();
+  }
+
+  /** Announces the player who customizes now, or lets the AI do it. */
+  private next() {
+    if (session().isAi(this.player())) void this.runAi();
+    else this.announce();
+  }
+
+  private async runAi() {
+    const s = session();
+    this.ui.removeAll(true);
+    this.ui.add(
+      addText(
+        this,
+        SIDE_X,
+        BOARD_Y,
+        `${playerName(this.player())} prépare son escouade…`,
+        22,
+        COLORS.playerText[this.player()],
+        true,
+      ),
+    );
+    for (const action of await s.thinkAi()) s.apply(action);
+    if (!this.scene.isActive()) return;
+    if (s.state.phase === "play") {
+      this.scene.start("game");
+      return;
+    }
+    this.selected = this.firstAvailable();
+    this.refresh();
+    this.next();
   }
 
   private announce() {
@@ -84,6 +115,7 @@ export class CustomizationScene extends Phaser.Scene {
   private onCell(pos: Pos) {
     const s = session();
     const player = this.player();
+    if (s.isAi(player)) return;
     const unit = s.state.units.find((u) => samePos(u.pos, pos));
     if (!unit || unit.owner !== player) return;
     const sel = this.selected;
@@ -277,6 +309,6 @@ export class CustomizationScene extends Phaser.Scene {
     }
     this.selected = this.firstAvailable();
     this.refresh();
-    this.announce();
+    this.next();
   }
 }

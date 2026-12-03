@@ -27,6 +27,7 @@ import * as Phaser from "phaser";
 import { classColor, tex } from "../art/textures";
 import { BoardView } from "../BoardView";
 import { describeItem, describeMovement } from "../describe";
+import { wait } from "../fx";
 import { session } from "../session";
 import { COLORS, GAME_HEIGHT, GAME_WIDTH, playerName } from "../theme";
 import { addButton, addText } from "../ui";
@@ -64,6 +65,8 @@ export class GameScene extends Phaser.Scene {
   private message = "";
   /** True while effects play: input is ignored. */
   private busy = false;
+  /** True during the AI's turn (thinking and playing). */
+  private aiTurn = false;
 
   constructor() {
     super("game");
@@ -78,6 +81,7 @@ export class GameScene extends Phaser.Scene {
     this.inspectedObstacleId = null;
     this.message = "";
     this.busy = false;
+    this.aiTurn = false;
     this.refresh();
     showBanner(this, `${playerName(state.turn.player)} commence`, COLORS.player[state.turn.player]);
   }
@@ -99,9 +103,9 @@ export class GameScene extends Phaser.Scene {
   }
 
   private onCell(pos: Pos) {
-    if (this.busy) return;
+    if (this.busy || this.aiTurn) return;
     const state = session().state;
-    if (state.phase !== "play") return;
+    if (state.phase !== "play" || session().isAi(state.turn.player)) return;
     const player = state.turn.player;
     const unit = this.focusUnit();
     const { moves, attacks } = this.options();
@@ -123,7 +127,8 @@ export class GameScene extends Phaser.Scene {
     this.refresh();
   }
 
-  private async apply(action: Action) {
+  /** Applies an action and plays its effects. Returns false when it was illegal. */
+  private async apply(action: Action): Promise<boolean> {
     const s = session();
     const before = s.state;
     let events: GameEvent[];
@@ -133,7 +138,7 @@ export class GameScene extends Phaser.Scene {
       if (!(e instanceof IllegalActionError)) throw e;
       this.message = `Action impossible : ${e.message}`;
       this.refresh();
-      return;
+      return false;
     }
     this.busy = true;
     this.message = "";
@@ -154,6 +159,45 @@ export class GameScene extends Phaser.Scene {
         COLORS.player[state.turn.player],
       );
     }
+    return true;
+  }
+
+  /** Starts the AI's turn when it is its turn to play. */
+  private maybeRunAi() {
+    const s = session();
+    if (this.aiTurn || this.busy || s.state.phase !== "play" || !s.isAi(s.state.turn.player)) {
+      return;
+    }
+    void this.runAi();
+  }
+
+  private async runAi() {
+    const s = session();
+    this.aiTurn = true;
+    this.selectedId = null;
+    this.refresh();
+    const player = s.state.turn.player;
+    let played = 0;
+    for (const action of await s.thinkAi()) {
+      if (!this.scene.isActive() || s.state.phase !== "play" || s.state.turn.player !== player) {
+        break;
+      }
+      // Show which unit acts before it does.
+      if ("unitId" in action) {
+        this.selectedId = action.unitId;
+        this.refresh();
+        await wait(this, 280);
+      }
+      if (!(await this.apply(action))) break;
+      played++;
+    }
+    // Safety net: never leave the game stuck on the AI's turn.
+    if (s.state.phase === "play" && s.state.turn.player === player && played === 0) {
+      await this.apply({ type: "endTurn", player });
+    }
+    this.aiTurn = false;
+    this.selectedId = null;
+    if (this.scene.isActive()) this.refresh();
   }
 
   private put<T extends Phaser.GameObjects.GameObject>(o: T): T {
@@ -197,11 +241,13 @@ export class GameScene extends Phaser.Scene {
         ).setOrigin(0, 0.5),
       );
       this.drawActionPoints(state, x0, BOARD_Y + 52);
-      const hint = focus
-        ? focus.owner === player
-          ? "Touche une case bleue pour te déplacer, un cadre rouge pour attaquer."
-          : "Unité adverse."
-        : "Touche une de tes unités. Tu peux en jouer plusieurs tant qu'il te reste des points d'action.";
+      const hint = session().isAi(player)
+        ? "L'IA joue…"
+        : focus
+          ? focus.owner === player
+            ? "Touche une case bleue pour te déplacer, un cadre rouge pour attaquer."
+            : "Unité adverse."
+          : "Touche une de tes unités. Tu peux en jouer plusieurs tant qu'il te reste des points d'action.";
       this.put(addText(this, x0, BOARD_Y + 82, hint, 14, COLORS.muted).setWordWrapWidth(SIDE_W));
     }
     if (this.message) {
@@ -213,6 +259,7 @@ export class GameScene extends Phaser.Scene {
     this.drawInfoBox(focus);
     this.drawButtons(focus);
     if (state.phase === "ended") this.showGameOver();
+    this.maybeRunAi();
   }
 
   private drawActionPoints(state: GameState, x: number, y: number) {
@@ -414,7 +461,7 @@ export class GameScene extends Phaser.Scene {
 
   private drawButtons(focus: Unit | undefined) {
     const state = session().state;
-    if (state.phase !== "play") return;
+    if (state.phase !== "play" || session().isAi(state.turn.player)) return;
     const player = state.turn.player;
     const x0 = SIDE_X;
     const half = SIDE_W / 2 - 6;

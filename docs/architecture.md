@@ -117,15 +117,32 @@ Coordonnées : `x` de 0 à `largeur - 1` (colonnes), `y` de 0 à `hauteur - 1` (
 
 ## IA (`packages/ai`)
 
-- Le jeu est à **information parfaite et déterministe** après la génération du plateau : une recherche
-  **minimax avec élagage alpha-beta** (approfondissement itératif, avec un budget de temps) est adaptée.
-- Un tour contient plusieurs actions (points d'action) : la recherche explore des séquences d'actions du
-  même joueur, ou traite chaque action comme un nœud (le joueur ne change qu'à `endTurn`).
-- Fonction d'évaluation : PV du leader, PV et valeur des unités, distance du leader à la case de victoire,
-  menaces, contrôle des objets…
-- Plusieurs niveaux de difficulté via la profondeur ou le budget de temps.
-- L'IA doit aussi savoir jouer les phases de draft et de personnalisation (heuristiques simples au début).
-- Fonctionne dans un Web Worker côté client. Côté serveur, seulement si on en a besoin un jour.
+- Le jeu est à **information parfaite et déterministe** après la génération du plateau. Avec les points
+  d'action, un tour est une **séquence de plusieurs actions** (environ 100 actions possibles à chaque
+  étape) : un minimax action par action serait trop coûteux. L'IA raisonne donc **tour par tour** :
+  1. **recherche en faisceau** (beam search) sur les enchaînements d'actions de son tour : à chaque étape,
+     on garde les `width` meilleures positions selon l'évaluation (les ordres différents menant à la
+     même position sont fusionnés) ;
+  2. **anticipation de la réponse** : les `replyCandidates` meilleurs tours sont rejoués contre la
+     meilleure réponse adverse trouvée par la même recherche (`replyWidth`), et l'IA garde le tour
+     dont le pire cas est le meilleur (minimax à l'échelle du tour).
+- **Évaluation** (`evaluate.ts`) : valeur des unités (PV, classe, objet porté), PV du leader, avancée
+  vers l'adversaire, attaques immédiates du joueur qui joue ensuite (dont une victoire forcée : leader
+  tuable ou case de victoire atteignable).
+- **Niveaux** (`AI_LEVELS`) : `easy` (faisceau étroit, pas d'anticipation, bruit aléatoire), `normal`,
+  `hard`. Temps mesurés : environ 0,15 s par tour en normal et 0,5 s en difficile.
+- **Draft et personnalisation** : heuristiques (`setup.ts`) calculées à partir des données (valeur d'une
+  classe ou d'une arme, synergies comme la portée du Ranger) : pas de cas codé en dur.
+- API : `chooseActions(state, player, { level, seed })` renvoie les actions à jouer maintenant (un choix de
+  draft, toute la personnalisation, ou tout le tour terminé par `endTurn`). Fonction pure : le hasard
+  passe par une graine.
+- Côté client, l'IA tourne dans un **Web Worker** (`apps/client/src/ai/`) ; le client rejoue ensuite les
+  actions une à une avec leurs animations.
+- **Auto-parties** : `pnpm simulate` fait jouer l'IA contre elle-même et affiche victoires par camp, raisons,
+  durée des parties et temps de réflexion (`SIM_GAMES`, `SIM_LEVEL0`, `SIM_LEVEL1`, `SIM_MAX_TURNS`).
+  Utile pour équilibrer les données.
+- Pistes d'amélioration : approfondissement itératif avec budget de temps, meilleure évaluation (contrôle
+  des objets, couverture), IA côté serveur si besoin un jour.
 
 ## Tests et qualité
 
@@ -152,14 +169,14 @@ Coordonnées : `x` de 0 à `largeur - 1` (colonnes), `y` de 0 à `hauteur - 1` (
 2. ✅ **Client Phaser en local à deux joueurs sur le même écran** (« hot-seat ») pour tester le gameplay.
 3. ✅ **Draft + personnalisation** (données de jeu encore provisoires).
    3b. ✅ **Points d'action, armes dans le draft, plateau 11 × 11, une capacité par classe.**
-4. **IA** (alpha-beta) pour jouer seul.
+4. ✅ **IA** (recherche en faisceau par tour + anticipation de la réponse), trois niveaux.
 5. **Multijoueur en ligne** (Durable Objects), parties privées par lien.
 6. Finitions : animations, sons, PWA, matchmaking.
 
 ## État actuel
 
-- Existe : `packages/content`, `packages/engine`, `apps/client`, `apps/server` (Worker minimal :
-  assets + `/api/health`). À venir : `packages/ai`, `packages/protocol`, le multijoueur dans `apps/server`.
+- Existe : `packages/content`, `packages/engine`, `packages/ai`, `apps/client`, `apps/server` (Worker
+  minimal : assets + `/api/health`). À venir : `packages/protocol`, le multijoueur dans `apps/server`.
 - Les packages du workspace sont consommés directement en TypeScript (champ `exports` vers
   `src/index.ts`) : pas d'étape de build intermédiaire, Vite et Vitest compilent à la volée.
 - Les écrans (menu, draft, personnalisation, partie) sont faits en Phaser. Les formulaires HTML

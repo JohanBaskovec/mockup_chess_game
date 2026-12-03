@@ -23,6 +23,9 @@ importers:
 
   apps/client:
     dependencies:
+      '@game/ai':
+        specifier: workspace:*
+        version: link:../../packages/ai
       '@game/content':
         specifier: workspace:*
         version: link:../../packages/content
@@ -42,6 +45,15 @@ importers:
       '@cloudflare/workers-types':
         specifier: ^5.20261202.1
         version: 5.20261202.1
+
+  packages/ai:
+    dependencies:
+      '@game/content':
+        specifier: workspace:*
+        version: link:../content
+      '@game/engine':
+        specifier: workspace:*
+        version: link:../engine
 
   packages/content:
     dependencies:

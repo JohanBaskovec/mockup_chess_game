@@ -10,6 +10,7 @@
     "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {
+    "@game/ai": "workspace:*",
     "@game/content": "workspace:*",
     "@game/engine": "workspace:*",
     "phaser": "^4.2.1"

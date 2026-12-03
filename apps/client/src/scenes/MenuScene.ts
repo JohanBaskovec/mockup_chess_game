@@ -1,3 +1,4 @@
+import type { AiLevel } from "@game/ai";
 import * as Phaser from "phaser";
 import { tex } from "../art/textures";
 import { startSession } from "../session";
@@ -5,7 +6,18 @@ import { COLORS, GAME_WIDTH } from "../theme";
 import { addButton, addText } from "../ui";
 import { autoDraft } from "./auto";
 
+const LEVELS: [AiLevel, string][] = [
+  ["easy", "Facile"],
+  ["normal", "Normal"],
+  ["hard", "Difficile"],
+];
+
+/** Last AI level chosen (kept while the page is open). */
+let aiLevel: AiLevel = "normal";
+
 export class MenuScene extends Phaser.Scene {
+  private levelRow!: Phaser.GameObjects.Container;
+
   constructor() {
     super("menu");
   }
@@ -46,26 +58,66 @@ export class MenuScene extends Phaser.Scene {
     addButton(
       this,
       cx,
-      360,
+      320,
       "Partie locale (2 joueurs)",
       () => {
         startSession();
         this.scene.start("draft");
       },
-      { width: 420, height: 68 },
+      { width: 420, height: 64 },
     );
     addButton(
       this,
       cx,
-      450,
+      404,
+      "Contre l'IA",
+      () => {
+        startSession({ player: 1, level: aiLevel });
+        this.scene.start("draft");
+      },
+      { width: 420, height: 64, color: 0x9333ea },
+    );
+    this.levelRow = this.add.container(0, 0);
+    this.drawLevels();
+    addButton(
+      this,
+      cx,
+      544,
       "Partie rapide (draft auto)",
       () => {
         const s = startSession();
         autoDraft(s);
         this.scene.start("customization");
       },
-      { width: 420, height: 68, color: 0x0f766e },
+      { width: 420, height: 56, fontSize: 20, color: 0x0f766e },
     );
-    addText(this, cx, 560, "En ligne et contre l'IA : bientôt", 20, COLORS.muted).setOrigin(0.5);
+    addText(this, cx, 590, "En ligne : bientôt", 17, COLORS.muted).setOrigin(0.5);
+  }
+
+  /** Difficulty selector for the AI. */
+  private drawLevels() {
+    this.levelRow.removeAll(true);
+    const cx = GAME_WIDTH / 2;
+    LEVELS.forEach(([level, label], i) => {
+      const selected = level === aiLevel;
+      this.levelRow.add(
+        addButton(
+          this,
+          cx + (i - 1) * 140,
+          470,
+          label,
+          () => {
+            aiLevel = level;
+            this.drawLevels();
+          },
+          {
+            width: 130,
+            height: 40,
+            fontSize: 16,
+            color: selected ? 0x7e22ce : 0x334155,
+          },
+        ),
+      );
+    });
   }
 }
