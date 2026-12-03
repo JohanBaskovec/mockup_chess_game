@@ -1,0 +1,141 @@
+# Architecture technique
+
+> Les décisions ci-dessous sont validées. Les versions précises des dépendances sont à fixer au moment
+> du scaffolding (prendre les dernières versions stables).
+
+## Stack
+
+| Domaine | Choix |
+|---|---|
+| Langage | **TypeScript** (strict) partout |
+| Monorepo | **pnpm workspaces** |
+| Moteur de règles | TypeScript pur, sans dépendance au rendu ni au réseau |
+| Rendu / client | **Phaser** + **Vite** |
+| Données de jeu | Fichiers JSON validés par des schémas **Zod** |
+| Multijoueur | **Cloudflare Workers + Durable Objects** (WebSockets) |
+| Hébergement du client | **Cloudflare** (Worker avec assets statiques, ou Pages) |
+| IA | TypeScript, exécutée côté client dans un **Web Worker** |
+| Tests | **Vitest** |
+| Lint / format | ESLint + Prettier (ou Biome : à trancher au scaffolding) |
+| Outillage Cloudflare | **Wrangler** |
+
+### Pourquoi Phaser
+
+- Gère le rendu 2D, les animations (tirs, explosions), les entrées tactiles et la mise à l'échelle
+  de l'écran sur mobile (Scale Manager).
+- Phaser n'est utilisé **que pour l'affichage et les entrées**. Toutes les règles vivent dans le moteur.
+- Formulaires et saisie de texte (pseudo, code de partie) : un simple overlay HTML/CSS par-dessus
+  le canvas plutôt qu'un widget Phaser.
+
+### Pourquoi Cloudflare Durable Objects (et pas Colyseus)
+
+Colyseus a besoin d'un serveur Node.js qui tourne en continu, ce que Cloudflare Workers ne fournit pas.
+Les **Durable Objects** correspondent bien au besoin : **un Durable Object par partie**, qui fait foi sur
+l'état de la partie, garde les connexions WebSocket des deux joueurs (API WebSocket Hibernation) et
+enregistre l'état dans son stockage. Le Durable Object importe le même package `engine` que le client.
+
+## Structure du dépôt (prévue)
+
+```
+packages/
+  engine/      Règles du jeu : état, coups légaux, application des actions, victoire. TS pur.
+  content/     Données de jeu (classes, objets, obstacles) en JSON + schémas Zod.
+  ai/          IA (recherche minimax / alpha-beta + fonction d'évaluation). Dépend de engine.
+  protocol/    Types des messages client <-> serveur (partagés).
+apps/
+  client/      Jeu Phaser + Vite. Dépend de engine, content, ai, protocol.
+  server/      Worker Cloudflare + Durable Objects. Dépend de engine, content, protocol.
+docs/          Documentation (game design, architecture).
+```
+
+Règles de dépendance : `engine` ne dépend de rien d'autre que `content` (types et données).
+`client` et `server` ne s'importent jamais entre eux.
+
+## Moteur de règles (`packages/engine`)
+
+Principes :
+
+- **Fonctions pures, état immuable.** API centrale :
+  - `createGame(config, seed) → GameState`
+  - `getLegalActions(state) → Action[]`
+  - `applyAction(state, action) → GameState` (lève une erreur ou renvoie un résultat d'erreur si l'action est illégale)
+  - `getWinner(state) → PlayerId | null`
+- **Actions sérialisables** (objets JSON simples avec un champ `type`). Ces mêmes actions passent sur le
+  réseau, sont rejouées par le serveur et explorées par l'IA.
+- **Déterministe** : aucun `Math.random()`, aucune date. Le seul hasard (génération du plateau) passe par un
+  **générateur pseudo-aléatoire avec graine** stocké dans l'état.
+- **Toute la partie est une machine à états** : phases `draft` → `customization` → `placement` → `play` → `ended`.
+  Le draft et la personnalisation sont eux aussi des actions du moteur.
+- **Piloté par les données** : motifs de déplacement, zones d'attaque, dégâts selon la distance, PV, etc.
+  viennent de `content`. Pas de `if (weapon === "sniper")` dans le moteur : on ajoute des primitives
+  génériques (portée, forme, besoin de ligne de vue, dégâts par distance) et on décrit les armes avec.
+- **Performance** : l'IA va appeler `getLegalActions` / `applyAction` des milliers de fois. Garder ces
+  fonctions rapides et éviter les copies profondes inutiles.
+- **Rejouabilité** : une partie = `seed + config + liste d'actions`. Utile pour le débogage, les replays et
+  la reprise après une reconnexion.
+
+Coordonnées : `x` de 0 à `largeur - 1` (colonnes), `y` de 0 à `hauteur - 1` (rangées).
+
+## Données de jeu (`packages/content`)
+
+- Une entrée par classe, objet et type d'obstacle, avec un identifiant stable (`"shotgun"`, `"sniper"`…).
+- Validation par schémas Zod au chargement et dans les tests (une donnée invalide fait échouer la CI).
+- Objectif : le game designer doit pouvoir rééquilibrer le jeu en ne modifiant **que** ces fichiers.
+
+## Client (`apps/client`)
+
+- Scènes Phaser prévues : `Boot/Preload`, `Menu`, `Lobby`, `Draft`, `Customization`, `Game`, `GameOver`.
+- Le client garde un `GameState` local, affiche les coups légaux venant du moteur et envoie des actions.
+  - **Contre l'IA** : le client applique les actions localement ; l'IA tourne dans un Web Worker pour ne pas
+    figer l'affichage.
+  - **En ligne** : le client envoie l'action au serveur et applique l'état ou l'action que le serveur confirme.
+- **Mobile d'abord** : tout doit se jouer au toucher (toucher pour sélectionner, toucher pour agir), sans
+  dépendre du survol de la souris. Cibles tactiles suffisamment grandes. Plateau 16 × 8 pensé pour le mode
+  paysage (❓ gestion du portrait : rotation du plateau ou message « tournez l'écran »).
+- PWA (installable) envisageable plus tard. Un portage vers les stores via Capacitor reste possible.
+
+## Serveur (`apps/server`)
+
+- Un Worker qui sert le client (assets statiques) et route `/api/*` et `/ws/*`.
+- **Un Durable Object `GameRoom` par partie** :
+  - accepte les WebSockets des deux joueurs (API Hibernation pour ne pas payer le temps d'inactivité) ;
+  - valide chaque action avec `engine.applyAction` : **le serveur fait foi**, le client ne peut pas tricher ;
+  - enregistre `seed + config + actions` (ou l'état) dans le stockage du Durable Object ;
+  - diffuse les actions validées aux deux joueurs ;
+  - gère la reconnexion (renvoi de l'état complet).
+- Matchmaking, dans l'ordre : d'abord des parties privées par code ou lien, puis éventuellement une file
+  d'attente (un Durable Object `Lobby`). Comptes et classement : plus tard (D1 si besoin).
+- Les messages sont typés dans `packages/protocol` et validés avec Zod côté serveur.
+
+## IA (`packages/ai`)
+
+- Le jeu est à **information parfaite et déterministe** après la génération du plateau : une recherche
+  **minimax avec élagage alpha-beta** (approfondissement itératif, avec un budget de temps) est adaptée.
+- Fonction d'évaluation : PV du leader, PV et valeur des unités, distance du leader à la case de victoire,
+  menaces, contrôle des objets…
+- Plusieurs niveaux de difficulté via la profondeur ou le budget de temps.
+- L'IA doit aussi savoir jouer les phases de draft et de personnalisation (heuristiques simples au début).
+- Fonctionne dans un Web Worker côté client. Côté serveur, seulement si on en a besoin un jour.
+
+## Tests et qualité
+
+- **Le moteur est la partie la plus testée** : déplacements par classe, zones d'attaque, ligne de vue,
+  couverture, ramassage et lâcher d'objets, victoire, déterminisme (même graine → même partie).
+- Tests de données : toutes les entrées de `content` respectent les schémas.
+- Tests de l'IA : elle ne joue que des coups légaux et trouve les gains en un coup évidents.
+- Client : tests manuels et éventuellement quelques tests Playwright de bout en bout plus tard.
+
+## Déploiement
+
+- Tout sur Cloudflare via Wrangler : un Worker (assets statiques du client + API + Durable Objects).
+- Environnements : `preview` (par branche) et `production`.
+- CI (GitHub Actions) : lint, vérification des types, tests, build ; déploiement sur `main`.
+
+## Feuille de route
+
+1. **Moteur minimal** : plateau, 2 classes, 2 armes, obstacles, victoire du leader, tests.
+2. **Client Phaser en local à deux joueurs sur le même écran** (« hot-seat ») pour tester le gameplay.
+3. **Draft + personnalisation**, données de jeu complètes.
+4. **IA** (alpha-beta) pour jouer seul.
+5. **Multijoueur en ligne** (Durable Objects), parties privées par lien.
+6. Finitions : animations, sons, PWA, matchmaking.
