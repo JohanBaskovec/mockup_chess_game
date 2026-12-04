@@ -165,7 +165,7 @@ describe("attacks", () => {
     const s = sandbox({
       units: [
         { id: "a", owner: 0, pos: { x: 2, y: 2 }, itemId: "sniper" },
-        { id: "b", owner: 1, pos: { x: 2, y: 5 }, hp: 3, items: { weapon: "smg", armor: "vest" } },
+        { id: "b", owner: 1, pos: { x: 2, y: 5 }, hp: 1, items: { weapon: "smg", armor: "vest" } },
       ],
       items: [{ itemId: "vest", pos: { x: 2, y: 5 } }],
     });

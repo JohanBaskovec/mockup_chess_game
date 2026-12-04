@@ -36,12 +36,12 @@
     "id": "sniper",
     "name": "Sniper",
     "shortName": "Sn",
-    "description": "Tire loin et fait mal, mais uniquement en ligne droite et pas à bout portant.",
+    "description": "Tire loin, plus fort de loin que de près, mais uniquement en ligne droite et pas à bout portant.",
     "attack": {
       "targeting": "straight",
       "minRange": 2,
       "maxRange": 8,
-      "damage": [{ "maxDistance": 8, "amount": 4 }],
+      "damage": [{ "maxDistance": 3, "amount": 3 }, { "maxDistance": 8, "amount": 4 }],
       "spread": 0
     }
   },
