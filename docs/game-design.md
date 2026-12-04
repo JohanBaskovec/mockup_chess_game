@@ -149,12 +149,12 @@ case. Les autres emplacements ne changent pas (ramasser une armure garde l'arme)
 
 Exemples d'armes (valeurs provisoires dans `packages/content/data/items.json`) :
 
-| Arme          | Comportement                                                                                                               |
-| ------------- | -------------------------------------------------------------------------------------------------------------------------- |
-| Mains nues    | Corps à corps (case adjacente), faibles dégâts. **Toute unité sans arme peut attaquer ainsi.**                             |
-| Fusil à pompe | Énormes dégâts au corps à corps, moins à distance, **dispersion importante** (touche aussi les cases voisines de la cible) |
+| Arme          | Comportement                                                                                                                 |
+| ------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| Mains nues    | Corps à corps (case adjacente), faibles dégâts. **Toute unité sans arme peut attaquer ainsi.**                               |
+| Fusil à pompe | Énormes dégâts au corps à corps, moins à distance, **dispersion importante** (touche aussi les cases voisines de la cible)   |
 | Sniper        | Tire de **loin** (2 à 8 cases), plus fort de loin (4) que de près (3), **uniquement en ligne droite**, jamais à bout portant |
-| Mitraillette  | Portée moyenne, dégâts moyens ❓                                                                                           |
+| Mitraillette  | Portée moyenne, dégâts moyens ❓                                                                                             |
 
 Premier équilibrage (décembre 2026) : le sniper était de loin la meilleure carte (+9 points de chances
 de victoire par copie). Sa portée passe de 20 (tout le plateau) à 8 cases et ses dégâts de 6 à 4,
