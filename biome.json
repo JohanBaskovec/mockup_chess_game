@@ -1,7 +1,7 @@
 {
   "$schema": "https://biomejs.dev/schemas/2.6.10/schema.json",
   "files": {
-    "includes": ["**", "!**/dist", "!**/node_modules", "!**/.wrangler"]
+    "includes": ["**", "!**/dist", "!**/node_modules", "!**/.wrangler", "!**/reports"]
   },
   "formatter": {
     "indentStyle": "space",

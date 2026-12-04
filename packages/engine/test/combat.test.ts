@@ -180,7 +180,7 @@ describe("attacks", () => {
 
     const wall = sandbox({
       units: [{ id: "a", owner: 0, pos: { x: 2, y: 2 }, itemId: "sniper" }],
-      obstacles: [{ typeId: "wall", pos: { x: 2, y: 5 }, hp: 6 }],
+      obstacles: [{ typeId: "wall", pos: { x: 2, y: 5 }, hp: 2 }],
     });
     expect(applyAction(wall, attack("a", 2, 5)).obstacles).toEqual([]);
   });

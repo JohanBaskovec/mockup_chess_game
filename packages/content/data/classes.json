@@ -85,7 +85,7 @@
     "movement": [
       {
         "kind": "slide",
-        "directions": "orthogonal",
+        "directions": "all",
         "maxDistance": 1
       }
     ],

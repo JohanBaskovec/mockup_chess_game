@@ -41,7 +41,7 @@
       "targeting": "straight",
       "minRange": 2,
       "maxRange": 20,
-      "damage": [{ "maxDistance": 20, "amount": 6 }],
+      "damage": [{ "maxDistance": 20, "amount": 4 }],
       "spread": 0
     }
   },

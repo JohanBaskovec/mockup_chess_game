@@ -50,7 +50,7 @@ describe("AI turns", () => {
     const s = sandbox({
       units: [
         { id: "a", owner: 0, pos: { x: 8, y: 2 }, itemId: "sniper" },
-        { id: "boss", owner: 1, pos: { x: 8, y: 7 }, isLeader: true, hp: 6 },
+        { id: "boss", owner: 1, pos: { x: 8, y: 7 }, isLeader: true, hp: 2 },
       ],
     });
     for (const level of ["easy", "normal", "hard"] as const) {
