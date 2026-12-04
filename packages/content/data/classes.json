@@ -164,13 +164,13 @@
     "id": "assault",
     "name": "Assaut",
     "shortName": "As",
-    "description": "Fonce vers l'avant : jusqu'à 4 cases tout droit vers l'ennemi, une case sinon.",
+    "description": "Fonce vers l'avant : jusqu'à 3 cases tout droit ou en diagonale vers l'ennemi, une case sinon.",
     "maxHp": 8,
     "movement": [
       {
         "kind": "slide",
-        "directions": [[0, 1]],
-        "maxDistance": 4
+        "directions": [[0, 1], [1, 1], [-1, 1]],
+        "maxDistance": 3
       },
       {
         "kind": "slide",

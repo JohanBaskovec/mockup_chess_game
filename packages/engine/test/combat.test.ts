@@ -81,9 +81,14 @@ describe("attacks", () => {
       getAttackOptions(s, unit(s, "a"))
         .flatMap((o) => o.hits)
         .find((h) => h.id === id && h.pos.x === unit(s, id).pos.x)?.damage;
-    expect(damageTo("d1")).toBe(5);
-    expect(damageTo("d2")).toBe(3);
-    expect(damageTo("d3")).toBe(1);
+    // Damage of each distance step, as defined in the data.
+    const shotgun = s.content.items.shotgun;
+    if (shotgun?.kind !== "weapon") throw new Error("shotgun missing");
+    const [near, mid, far] = shotgun.attack.damage.map((d) => d.amount);
+    expect(new Set([near, mid, far]).size).toBe(3);
+    expect(damageTo("d1")).toBe(near);
+    expect(damageTo("d2")).toBe(mid);
+    expect(damageTo("d3")).toBe(far);
     expect(damageTo("d4")).toBeUndefined();
   });
 
