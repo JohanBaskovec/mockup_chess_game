@@ -80,13 +80,18 @@
     "id": "heavy",
     "name": "Lourd",
     "shortName": "Lo",
-    "description": "Très résistant mais lent : une case en ligne droite (pas en diagonale).",
+    "description": "Très résistant mais lent : une case dans toutes les directions, ou deux en ligne droite.",
     "maxHp": 10,
     "movement": [
       {
         "kind": "slide",
         "directions": "all",
         "maxDistance": 1
+      },
+      {
+        "kind": "slide",
+        "directions": "orthogonal",
+        "maxDistance": 2
       }
     ],
     "ability": {
@@ -116,11 +121,11 @@
     "ability": {
       "kind": "passive",
       "name": "Assaut aérien",
-      "description": "+2 dégâts s'il s'est déplacé ce tour.",
+      "description": "+1 dégât s'il s'est déplacé ce tour.",
       "effects": [
         {
           "kind": "damageAfterMove",
-          "amount": 2
+          "amount": 1
         }
       ]
     }
@@ -160,7 +165,7 @@
     "name": "Assaut",
     "shortName": "As",
     "description": "Fonce vers l'avant : jusqu'à 4 cases tout droit vers l'ennemi, une case sinon.",
-    "maxHp": 7,
+    "maxHp": 8,
     "movement": [
       {
         "kind": "slide",

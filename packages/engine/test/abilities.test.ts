@@ -108,7 +108,7 @@ describe("passive abilities", () => {
     expect(damageTo(s, "a", "hv")).toBe(1);
   });
 
-  it("Assaut aérien: the paratrooper deals 2 more damage after moving", () => {
+  it("Assaut aérien: the paratrooper deals more damage after moving", () => {
     let s = sandbox({
       units: [
         { id: "p", owner: 0, pos: { x: 3, y: 3 }, classId: "paratrooper" },
@@ -116,11 +116,15 @@ describe("passive abilities", () => {
         { id: "t2", owner: 1, pos: { x: 3, y: 4 }, hp: 10 },
       ],
     });
+    const bonus =
+      s.content.classes.paratrooper?.ability.effects.find((e) => e.kind === "damageAfterMove")
+        ?.amount ?? 0;
+    expect(bonus).toBeGreaterThan(0);
     expect(damageTo(s, "p", "t2")).toBe(1);
     s = applyAction(s, { type: "move", player: 0, unitId: "p", to: { x: 4, y: 5 } });
-    expect(damageTo(s, "p", "t")).toBe(3);
+    expect(damageTo(s, "p", "t")).toBe(1 + bonus);
     s = applyAction(s, attack("p", 5, 6));
-    expect(unit(s, "t").hp).toBe(7);
+    expect(unit(s, "t").hp).toBe(10 - 1 - bonus);
   });
 
   it("Tireur d'élite: the ranger shoots one cell further with a weapon, not with fists", () => {
