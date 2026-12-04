@@ -1,3 +1,4 @@
+import { itemSlot, SLOTS, type Slot } from "@game/content";
 import {
   type CardKind,
   canTakeClass,
@@ -25,11 +26,18 @@ import { BOARD_BOTTOM, BOARD_CELL, BOARD_X, BOARD_Y, SIDE_W, SIDE_X } from "./la
 const CHIP_W = (SIDE_W - 12) / 2;
 const CHIP_H = 46;
 
-/** The card selected in the hand. `id: null` = the default class / no item. */
+/** The card selected in the hand. `id: null` = the default class / empty the item `slot`. */
 interface Selection {
   kind: CardKind;
   id: string | null;
+  slot?: Slot;
 }
+
+const SLOT_SECTIONS: { slot: Slot; title: string; remove: string }[] = [
+  { slot: "weapon", title: "Armes", remove: "Retirer l'arme" },
+  { slot: "armor", title: "Armures", remove: "Retirer l'armure" },
+  { slot: "utility", title: "Objets utilisables", remove: "Retirer l'objet" },
+];
 
 /** Hot-seat customization: each player in turn gives their drafted cards to their units. */
 export class CustomizationScene extends Phaser.Scene {
@@ -116,7 +124,8 @@ export class CustomizationScene extends Phaser.Scene {
     const cls = Object.entries(remainingClassCards(state, player)).find(([, n]) => n > 0);
     if (cls) return { kind: "class", id: cls[0] };
     const item = Object.entries(remainingItemCards(state, player)).find(([, n]) => n > 0);
-    if (item) return { kind: "item", id: item[0] };
+    const content = item ? state.content.items[item[0]] : undefined;
+    if (item && content) return { kind: "item", id: item[0], slot: itemSlot(content) };
     return { kind: "class", id: null };
   }
 
@@ -150,8 +159,10 @@ export class CustomizationScene extends Phaser.Scene {
         label = s.state.content.classes[finalClass]?.name ?? finalClass;
       } else {
         if (!canTakeItem(s.state, unit)) return;
-        const itemId = unit.itemId === sel.id ? null : sel.id;
-        s.apply({ type: "assignItem", player, unitId: unit.id, itemId });
+        const item = sel.id ? s.state.content.items[sel.id] : undefined;
+        const slot = item ? itemSlot(item) : (sel.slot ?? "weapon");
+        const itemId = unit.items[slot] === sel.id ? null : sel.id;
+        s.apply({ type: "assignItem", player, unitId: unit.id, slot, itemId });
         color = ITEM_COLOR;
         label = itemId ? (s.state.content.items[itemId]?.name ?? itemId) : "Sans objet";
       }
@@ -230,7 +241,8 @@ export class CustomizationScene extends Phaser.Scene {
             width: CHIP_W,
             height: CHIP_H,
             enabled: chip.enabled,
-            selected: chip.sel.kind === sel.kind && chip.sel.id === sel.id,
+            selected:
+              chip.sel.kind === sel.kind && chip.sel.id === sel.id && chip.sel.slot === sel.slot,
             selectedColor: COLORS.player[player],
           }),
         );
@@ -261,20 +273,29 @@ export class CustomizationScene extends Phaser.Scene {
     });
     grid(classChips, createClassChip);
 
-    section("Armes");
-    const itemChips = Object.entries(remainingItemCards(state, player)).map(([id, n]) => ({
-      sel: { kind: "item", id } as Selection,
-      label: `${state.content.items[id]?.name ?? id} ×${n}`,
-      enabled: n > 0,
-      icon: id,
-    }));
-    itemChips.push({
-      sel: { kind: "item", id: null },
-      label: "Retirer l'arme",
-      enabled: true,
-      icon: state.ruleset.rules.unarmedWeaponId,
-    });
-    grid(itemChips, createItemChip);
+    // One section per slot that has cards in the hand (weapons always, to allow removing them).
+    const cards = Object.entries(remainingItemCards(state, player));
+    for (const { slot, title, remove } of SLOT_SECTIONS) {
+      const inSlot = cards.filter(([id]) => {
+        const item = state.content.items[id];
+        return item !== undefined && itemSlot(item) === slot;
+      });
+      if (inSlot.length === 0 && slot !== "weapon") continue;
+      section(title);
+      const chips = inSlot.map(([id, n]) => ({
+        sel: { kind: "item", id, slot } as Selection,
+        label: `${state.content.items[id]?.name ?? id} ×${n}`,
+        enabled: n > 0,
+        icon: id,
+      }));
+      chips.push({
+        sel: { kind: "item", id: null, slot },
+        label: remove,
+        enabled: true,
+        icon: slot === "weapon" ? state.ruleset.rules.unarmedWeaponId : (inSlot[0]?.[0] ?? "vest"),
+      });
+      grid(chips, createItemChip);
+    }
 
     if (s instanceof OnlineSession) {
       const opponent = player === 0 ? 1 : 0;
@@ -329,8 +350,11 @@ export class CustomizationScene extends Phaser.Scene {
       if (old.classId !== u.classId) {
         effects.push([classColor(u.classId), s.state.content.classes[u.classId]?.name ?? ""]);
       }
-      if (old.itemId !== u.itemId && u.itemId) {
-        effects.push([ITEM_COLOR, s.state.content.items[u.itemId]?.name ?? ""]);
+      for (const slot of SLOTS) {
+        const itemId = u.items[slot];
+        if (itemId && old.items[slot] !== itemId) {
+          effects.push([ITEM_COLOR, s.state.content.items[itemId]?.name ?? ""]);
+        }
       }
       for (const [color, label] of effects) {
         this.time.delayedCall(i++ * 70, () => this.board.playAssign(u.id, color, label));

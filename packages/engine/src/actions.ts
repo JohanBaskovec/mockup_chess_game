@@ -1,3 +1,4 @@
+import { itemSlot, SLOTS, type Slot } from "@game/content";
 import { otherPlayer, samePos } from "./geometry";
 import {
   actionPointsForTurn,
@@ -8,6 +9,7 @@ import {
   canTakeItem,
   canUseAbility,
   canUseItem,
+  carriedItems,
   currentDrafter,
   enemyLeaderStart,
   getAttackOptions,
@@ -18,11 +20,13 @@ import {
   picksLeft,
   remainingClassCards,
   remainingItemCards,
+  slotOfItem,
 } from "./queries";
 import {
   type Action,
   type GameEvent,
   type GameState,
+  type GroundItem,
   IllegalActionError,
   type PlayerId,
   type Unit,
@@ -174,14 +178,15 @@ function assignItem(s: GameState, a: Extract<Action, { type: "assignItem" }>) {
   if (s.phase !== "customization") fail("Not in the customization phase");
   const unit = ownUnit(s, a.player, a.unitId);
   if (!canTakeItem(s, unit)) fail("This unit cannot take an item card");
-  if (
-    a.itemId !== null &&
-    a.itemId !== unit.itemId &&
-    (remainingItemCards(s, a.player)[a.itemId] ?? 0) <= 0
-  ) {
-    fail(`No "${a.itemId}" card left to assign`);
+  if (!SLOTS.includes(a.slot)) fail(`Unknown slot "${a.slot}"`);
+  if (a.itemId !== null) {
+    if (!s.content.items[a.itemId]) fail(`Unknown item "${a.itemId}"`);
+    if (slotOfItem(s, a.itemId) !== a.slot) fail(`"${a.itemId}" does not go in the ${a.slot} slot`);
+    if (a.itemId !== unit.items[a.slot] && (remainingItemCards(s, a.player)[a.itemId] ?? 0) <= 0) {
+      fail(`No "${a.itemId}" card left to assign`);
+    }
   }
-  unit.itemId = a.itemId;
+  unit.items = { ...unit.items, [a.slot]: a.itemId };
   s.customizationReady[a.player] = false;
 }
 
@@ -225,30 +230,35 @@ function move(s: GameState, a: Extract<Action, { type: "move" }>, events: GameEv
   afterAction(s, events);
 }
 
-/** Picks up the top item of the unit's cell. A carried item is swapped and left on the cell. */
+/**
+ * Picks up items of the unit's cell, most recently dropped first: with the `onePerSlot` rule, one
+ * item per slot; with `topItem`, only the last dropped. An item already in the slot is swapped and
+ * left on the cell. Consumables used on pickup heal at once and take no slot.
+ */
 function pickUp(s: GameState, unit: Unit, events: GameEvent[]) {
-  let topIndex = -1;
-  for (let i = s.groundItems.length - 1; i >= 0; i--) {
-    const g = s.groundItems[i];
-    if (g && samePos(g.pos, unit.pos)) {
-      topIndex = i;
-      break;
+  const here = s.groundItems.filter((g) => samePos(g.pos, unit.pos)).reverse();
+  const candidates = s.ruleset.rules.pickUp === "topItem" ? here.slice(0, 1) : here;
+  const filled = new Set<Slot>();
+  const taken = new Set<string>();
+  const dropped: GroundItem[] = [];
+  for (const ground of candidates) {
+    const item = getItem(s, ground.itemId);
+    if (item.kind === "consumable" && item.consumeOnPickup) {
+      taken.add(ground.id);
+      events.push({ type: "pickedUp", unitId: unit.id, itemId: item.id, dropped: null });
+      heal(s, unit, item.heal, events);
+      continue;
     }
+    const slot = itemSlot(item);
+    if (filled.has(slot)) continue;
+    filled.add(slot);
+    taken.add(ground.id);
+    const old = unit.items[slot];
+    if (old) dropped.push({ id: `i${s.nextId++}`, itemId: old, pos: { ...unit.pos } });
+    unit.items = { ...unit.items, [slot]: item.id };
+    events.push({ type: "pickedUp", unitId: unit.id, itemId: item.id, dropped: old });
   }
-  if (topIndex < 0) return;
-  const [ground] = s.groundItems.splice(topIndex, 1);
-  if (!ground) return;
-  const item = getItem(s, ground.itemId);
-
-  if (item.kind === "consumable" && item.consumeOnPickup) {
-    events.push({ type: "pickedUp", unitId: unit.id, itemId: item.id, dropped: null });
-    heal(s, unit, item.heal, events);
-    return;
-  }
-  const dropped = unit.itemId;
-  if (dropped) s.groundItems.push({ id: `i${s.nextId++}`, itemId: dropped, pos: { ...unit.pos } });
-  unit.itemId = item.id;
-  events.push({ type: "pickedUp", unitId: unit.id, itemId: item.id, dropped });
+  s.groundItems = [...s.groundItems.filter((g) => !taken.has(g.id)), ...dropped];
 }
 
 function heal(s: GameState, unit: Unit, amount: number, events: GameEvent[]) {
@@ -273,14 +283,11 @@ function attack(s: GameState, a: Extract<Action, { type: "attack" }>, events: Ga
       victim.hp -= hit.damage;
       if (victim.hp <= 0) {
         s.units = s.units.filter((u) => u.id !== victim.id);
-        if (victim.itemId) {
-          s.groundItems.push({
-            id: `i${s.nextId++}`,
-            itemId: victim.itemId,
-            pos: { ...victim.pos },
-          });
+        const droppedItemIds = carriedItems(victim);
+        for (const itemId of droppedItemIds) {
+          s.groundItems.push({ id: `i${s.nextId++}`, itemId, pos: { ...victim.pos } });
         }
-        events.push({ type: "unitKilled", unitId: victim.id, droppedItemId: victim.itemId });
+        events.push({ type: "unitKilled", unitId: victim.id, droppedItemIds });
       }
     } else {
       const obstacle = s.obstacles.find((o) => o.id === hit.id);
@@ -304,10 +311,10 @@ function attack(s: GameState, a: Extract<Action, { type: "attack" }>, events: Ga
 
 function useItem(s: GameState, a: Extract<Action, { type: "useItem" }>, events: GameEvent[]) {
   const unit = actingUnit(s, a.player, a.unitId);
-  if (!canUseItem(s, unit) || !unit.itemId) fail("No usable item");
-  const item = getItem(s, unit.itemId);
+  if (!canUseItem(s, unit) || !unit.items.utility) fail("No usable item");
+  const item = getItem(s, unit.items.utility);
   if (item.kind !== "consumable") fail("No usable item");
-  unit.itemId = null;
+  unit.items = { ...unit.items, utility: null };
   spend(s, unit, 1, {});
   heal(s, unit, item.heal, events);
   afterAction(s, events);

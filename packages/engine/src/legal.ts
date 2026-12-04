@@ -1,3 +1,4 @@
+import { SLOTS } from "@game/content";
 import { applyAction } from "./actions";
 import {
   buildIndex,
@@ -13,6 +14,7 @@ import {
   picksLeft,
   remainingClassCards,
   remainingItemCards,
+  slotOfItem,
 } from "./queries";
 import { type CreateGameOptions, createGame } from "./setup";
 import type { Action, GameState, PlayerId } from "./types";
@@ -55,12 +57,15 @@ export function getLegalActions(state: GameState, player: PlayerId): Action[] {
         }
         if (canTakeItem(state, unit)) {
           for (const [itemId, count] of Object.entries(items)) {
-            if (count > 0 && itemId !== unit.itemId) {
-              actions.push({ type: "assignItem", player, unitId: unit.id, itemId });
+            const slot = slotOfItem(state, itemId);
+            if (count > 0 && itemId !== unit.items[slot]) {
+              actions.push({ type: "assignItem", player, unitId: unit.id, slot, itemId });
             }
           }
-          if (unit.itemId !== null) {
-            actions.push({ type: "assignItem", player, unitId: unit.id, itemId: null });
+          for (const slot of SLOTS) {
+            if (unit.items[slot] !== null) {
+              actions.push({ type: "assignItem", player, unitId: unit.id, slot, itemId: null });
+            }
           }
         }
       }

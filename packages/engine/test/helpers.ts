@@ -1,5 +1,12 @@
-import { defaultRuleset, type Ruleset } from "@game/content";
-import { createGame, type GameState, type PlayerId, type Pos, type Unit } from "../src";
+import { defaultRuleset, itemSlot, type Ruleset } from "@game/content";
+import {
+  createGame,
+  type Equipment,
+  type GameState,
+  type PlayerId,
+  type Pos,
+  type Unit,
+} from "../src";
 
 type Rules = Ruleset["rules"];
 
@@ -22,7 +29,10 @@ export interface UnitSpec {
   pos: Pos;
   classId?: string;
   hp?: number;
+  /** Shorthand: one item, put in its slot. */
   itemId?: string | null;
+  /** Items by slot (combined with `itemId`). */
+  items?: Partial<Equipment>;
   isLeader?: boolean;
   abilityActive?: boolean;
 }
@@ -64,6 +74,9 @@ export function sandbox(spec: SandboxSpec = {}): GameState {
     const classId =
       u.classId ?? (u.isLeader ? ruleset.rules.leaderClassId : ruleset.rules.defaultClassId);
     const maxHp = content.classes[classId]?.maxHp ?? 1;
+    const items: Equipment = { weapon: null, armor: null, utility: null, ...u.items };
+    const item = u.itemId ? content.items[u.itemId] : undefined;
+    if (item) items[itemSlot(item)] = item.id;
     return {
       id: u.id,
       owner: u.owner,
@@ -71,7 +84,7 @@ export function sandbox(spec: SandboxSpec = {}): GameState {
       isLeader: u.isLeader ?? false,
       pos: u.pos,
       hp: u.hp ?? maxHp,
-      itemId: u.itemId ?? null,
+      items,
       abilityActive: u.abilityActive ?? false,
     };
   });

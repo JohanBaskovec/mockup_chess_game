@@ -1,3 +1,4 @@
+import { SLOTS } from "@game/content";
 import type { Action } from "@game/engine";
 import { z } from "zod";
 
@@ -5,7 +6,7 @@ import { z } from "zod";
  * Messages between the client and the game server (a Durable Object per game), sent as JSON
  * over a WebSocket. Bump the version when a message changes in an incompatible way.
  */
-export const PROTOCOL_VERSION = 1;
+export const PROTOCOL_VERSION = 2;
 
 const PlayerSchema = z.union([z.literal(0), z.literal(1)]);
 const PosSchema = z.object({ x: z.number().int(), y: z.number().int() });
@@ -29,6 +30,7 @@ export const ActionSchema = z.discriminatedUnion("type", [
     type: z.literal("assignItem"),
     player: PlayerSchema,
     unitId: IdSchema,
+    slot: z.enum(SLOTS),
     itemId: IdSchema.nullable(),
   }),
   z.object({ type: z.literal("confirmCustomization"), player: PlayerSchema }),

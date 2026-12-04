@@ -30,7 +30,7 @@ export interface SearchSettings {
 function positionKey(s: GameState): string {
   let key = `${s.phase}${s.turn.player}${s.turn.actionPoints}|`;
   for (const u of s.units)
-    key += `${u.id}${u.pos.x},${u.pos.y},${u.hp},${u.itemId},${u.abilityActive}|`;
+    key += `${u.id}${u.pos.x},${u.pos.y},${u.hp},${u.items.weapon},${u.items.armor},${u.items.utility},${u.abilityActive}|`;
   for (const o of s.obstacles) key += `${o.id}${o.hp}|`;
   return key + s.groundItems.length;
 }

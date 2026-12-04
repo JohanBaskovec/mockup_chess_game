@@ -1,4 +1,12 @@
-import type { Effect, Item, UnitClass, Weapon } from "@game/content";
+import {
+  type Effect,
+  type Item,
+  itemSlot,
+  SLOTS,
+  type Slot,
+  type UnitClass,
+  type Weapon,
+} from "@game/content";
 import {
   cellsBetween,
   distance,
@@ -81,10 +89,25 @@ export function getItem(state: GameState, itemId: string): Item {
   return item;
 }
 
-/** The weapon a unit attacks with: its carried weapon, or the unarmed attack. */
+/** The slot an item goes in. */
+export function slotOfItem(state: GameState, itemId: string): Slot {
+  return itemSlot(getItem(state, itemId));
+}
+
+/** Ids of the items a unit carries, in slot order (weapon, armor, utility). */
+export function carriedItems(unit: Unit): string[] {
+  const ids: string[] = [];
+  for (const slot of SLOTS) {
+    const id = unit.items[slot];
+    if (id) ids.push(id);
+  }
+  return ids;
+}
+
+/** The weapon a unit attacks with: the one in its weapon slot, or the unarmed attack. */
 export function weaponOf(state: GameState, unit: Unit): Weapon {
-  if (unit.itemId) {
-    const item = getItem(state, unit.itemId);
+  if (unit.items.weapon) {
+    const item = getItem(state, unit.items.weapon);
     if (item.kind === "weapon") return item;
   }
   const unarmed = getItem(state, state.ruleset.rules.unarmedWeaponId);
@@ -113,8 +136,8 @@ export function effectAmount(
 /** Armor plus defense granted by abilities. */
 export function defenseOf(state: GameState, unit: Unit): number {
   let defense = effectAmount(state, unit, "defense");
-  if (unit.itemId) {
-    const item = getItem(state, unit.itemId);
+  if (unit.items.armor) {
+    const item = getItem(state, unit.items.armor);
     if (item.kind === "armor") defense += item.defense;
   }
   return defense;
@@ -322,10 +345,10 @@ function computeHits(
   return hits;
 }
 
-/** True when the unit carries a consumable that it can use now (its owner's turn, 1 point). */
+/** True when the unit's utility slot holds a consumable it can use now (its owner's turn, 1 point). */
 export function canUseItem(state: GameState, unit: Unit): boolean {
-  if (!unit.itemId || !canSpend(state, unit, 1)) return false;
-  const item = getItem(state, unit.itemId);
+  if (!unit.items.utility || !canSpend(state, unit, 1)) return false;
+  const item = getItem(state, unit.items.utility);
   return item.kind === "consumable" && unit.hp < getClass(state, unit.classId).maxHp;
 }
 
@@ -390,9 +413,10 @@ export function remainingClassCards(state: GameState, player: PlayerId): Record<
 export function remainingItemCards(state: GameState, player: PlayerId): Record<string, number> {
   const remaining = countIds(state.draft.hands[player].items);
   for (const u of state.units) {
-    const count = u.itemId === null ? undefined : remaining[u.itemId];
-    if (u.owner === player && u.itemId !== null && count !== undefined) {
-      remaining[u.itemId] = count - 1;
+    if (u.owner !== player) continue;
+    for (const id of carriedItems(u)) {
+      const count = remaining[id];
+      if (count !== undefined) remaining[id] = count - 1;
     }
   }
   return remaining;

@@ -9,8 +9,9 @@
 
 Un jeu de stratégie au tour par tour inspiré des échecs, avec un thème militaire moderne
 (fusils à pompe, mitraillettes, snipers…). Deux joueurs s'affrontent sur un plateau en grille.
-Chaque unité a une **classe** (qui définit ses déplacements, ses PV et une **capacité**) et peut
-porter **un objet** (arme, armure, kit de soin…), choisi pendant le draft ou ramassé sur le plateau.
+Chaque unité a une **classe** (qui définit ses déplacements, ses PV et une **capacité**) et un
+**équipement** à trois emplacements : **une arme**, **une armure** et, plus tard, **un objet
+utilisable**. L'équipement est choisi pendant le draft ou ramassé sur le plateau.
 
 - Plateformes : **navigateur et mobile**.
 - Modes : **en ligne** (joueur contre joueur) et **contre une IA**.
@@ -39,7 +40,8 @@ porter **un objet** (arme, armure, kit de soin…), choisi pendant le draft ou r
    - ❓ nombre de cartes. _Par défaut : 6 cartes de classe et 4 cartes d'arme par joueur._
    - ❓ composition du pool. _Par défaut : un pool commun avec plusieurs exemplaires de chaque carte
      (3 de chaque classe ; 3 fusils à pompe, 2 snipers, 3 mitraillettes, 3 fusils d'assaut). Les kits
-     de soin ne se draftent pas._
+     de soin ne se draftent pas._ Les armures peuvent être mises dans le pool (carte d'objet) : elles
+     vont alors dans l'emplacement d'armure. ❓ mettre des armures dans le draft ? _Par défaut : non._
    - ❓ choisit-on librement le type de carte à chaque choix ? _Par défaut : oui, dans la limite des
      quotas._
    - ❓ ordre des choix. _Par défaut : en serpent (J1, J2, J2, J1, J1, J2…). L'alternance simple est
@@ -77,8 +79,13 @@ porter **un objet** (arme, armure, kit de soin…), choisi pendant le draft ou r
   - **saut** vers des cases précises, qui ignore ce qui se trouve entre les deux (comme le cavalier).
 - On ne se déplace que sur une case libre (sans unité ni obstacle). Il n'y a pas de capture par
   déplacement : on élimine une unité en l'attaquant.
-- Une unité porte **au maximum un objet**.
-- Quand une unité meurt, son objet **tombe sur la case où elle est morte**.
+- **Équipement** : chaque unité a trois emplacements, et chacun contient **au plus un objet** :
+  - **arme** (sans arme, l'unité se bat à mains nues) ;
+  - **armure** ;
+  - **objet utilisable** : prévu pour plus tard. Aucun objet ne l'occupe pour l'instant (le kit de
+    soin est utilisé dès qu'il est ramassé). Un consommable configuré pour être conservé
+    (`consumeOnPickup: false`) irait dans cet emplacement et s'utiliserait pour 1 PA.
+- Quand une unité meurt, **tout son équipement tombe sur la case où elle est morte**.
 - **Leader** : une unité spéciale par joueur, à protéger. ❓ PV et déplacement (valeurs provisoires
   dans les données).
 
@@ -115,17 +122,20 @@ Disposés aléatoirement en début de partie, ou choisis pendant le draft (armes
 
 - **Armes** : donnent un type d'attaque (portée, zone, dégâts selon la distance).
 - **Armures** : réduisent les dégâts subis.
-- **Consommables** : kit de soin, etc.
+- **Consommables** : kit de soin, etc. (emplacement d'objet utilisable s'ils sont conservés).
 
-Ramassage : **une unité ramasse un objet en se déplaçant sur sa case**. Si elle porte déjà un objet,
-elle **échange** : l'ancien objet est posé sur cette case.
+Ramassage : **une unité ramasse un objet en se déplaçant sur sa case**, et le met dans l'emplacement
+de son type. Si cet emplacement est déjà occupé, elle **échange** : l'ancien objet est posé sur cette
+case. Les autres emplacements ne changent pas (ramasser une armure garde l'arme).
 
 - ❓ ramasse-t-on aussi les objets des cases traversées pendant un déplacement ? _Par défaut : non,
   seulement sur la case d'arrivée._
-- ❓ quand plusieurs objets sont sur la même case (une unité meurt sur la case où elle vient
-  d'échanger), lequel est ramassé ? _Par défaut : les objets s'empilent et on ramasse le dernier posé._
+- ❓ quand plusieurs objets sont sur la même case (une unité morte y a lâché son arme et son armure),
+  lesquels sont ramassés ? _Par défaut : les objets s'empilent et on ramasse **un objet par
+  emplacement**, le dernier posé de chaque type (une arme et une armure, par exemple). Configurable
+  (`rules.pickUp` : `onePerSlot`, ou `topItem` pour ne ramasser que le dernier objet posé)._
 - ❓ kit de soin : utilisé immédiatement ou conservé ? _Par défaut : utilisé immédiatement au
-  ramassage. Il ne prend pas la place de l'objet porté. Configurable par objet
+  ramassage. Il ne prend aucun emplacement. Configurable par objet
   (`consumeOnPickup`)._
 - ❓ munitions ou utilisation limitée ? _Par défaut : non._
 

@@ -1,6 +1,7 @@
 import {
   actionPointsForTurn,
   buildIndex,
+  carriedItems,
   enemyLeaderStart,
   type GameState,
   getAttackOptions,
@@ -25,14 +26,13 @@ const LEADER_PROGRESS = 1.5;
 /** Share of the next mover's possible gains counted now (they may not all happen). */
 const THREAT_WEIGHT = 0.6;
 
-/** What a unit is worth: HP, class and carried item. */
+/** What a unit is worth: HP, class and carried items. */
 export function unitWorth(state: GameState, unit: Unit): number {
   if (unit.isLeader) return LEADER_BASE + unit.hp * LEADER_HP_VALUE;
   const unitClass = state.content.classes[unit.classId];
-  const item = unit.itemId ? state.content.items[unit.itemId] : undefined;
-  return (
-    12 + unit.hp * HP_VALUE + (unitClass ? classValue(unitClass) * 0.5 : 0) + itemValue(item) * 1.2
-  );
+  let items = 0;
+  for (const id of carriedItems(unit)) items += itemValue(state.content.items[id]);
+  return 12 + unit.hp * HP_VALUE + (unitClass ? classValue(unitClass) * 0.5 : 0) + items * 1.2;
 }
 
 /**

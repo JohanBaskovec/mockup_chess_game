@@ -10,6 +10,7 @@ import {
   canMove,
   canUseAbility,
   canUseItem,
+  defenseOf,
   type GameEvent,
   type GameState,
   getAttackOptions,
@@ -445,53 +446,97 @@ export class GameScene extends Phaser.Scene {
       }
     }
 
-    // Item and weapon.
-    y += 10;
+    // Equipment: weapon, armor, then the utility item when the unit carries one.
+    y += 8;
     const weapon = weaponOf(state, focus);
-    const item = focus.itemId ? state.content.items[focus.itemId] : undefined;
-    this.put(
-      this.add
-        .circle(x0 + 30, y + 30, 28, COLORS.itemBg, item ? 1 : 0.35)
-        .setStrokeStyle(2, COLORS.itemBorder, item ? 1 : 0.3),
+    const armor = focus.items.armor ? state.content.items[focus.items.armor] : undefined;
+    const utility = focus.items.utility ? state.content.items[focus.items.utility] : undefined;
+    const row = (icon: string, filled: boolean, title: string, color: string) => {
+      this.put(
+        this.add
+          .circle(x0 + 20, y + 20, 19, COLORS.itemBg, filled ? 1 : 0.35)
+          .setStrokeStyle(2, COLORS.itemBorder, filled ? 1 : 0.3),
+      );
+      this.put(
+        this.add
+          .image(x0 + 20, y + 20, icon)
+          .setDisplaySize(28, 28)
+          .setAlpha(filled ? 1 : 0.45),
+      );
+      this.put(addText(this, x0 + 50, y + 1, title, 15, color, true));
+    };
+
+    const armed = focus.items.weapon !== null;
+    row(
+      tex.item(weapon.id),
+      armed,
+      armed ? weapon.name : `Sans arme (${weapon.name.toLowerCase()})`,
+      armed ? "#fde047" : COLORS.muted,
     );
-    this.put(
-      this.add
-        .image(x0 + 30, y + 30, tex.item(item?.id ?? weapon.id))
-        .setDisplaySize(42, 42)
-        .setAlpha(item ? 1 : 0.5),
-    );
-    this.put(
-      addText(
-        this,
-        x0 + 72,
-        y + 4,
-        item ? item.name : "Aucun objet",
-        17,
-        item ? "#fde047" : COLORS.muted,
-        true,
-      ),
-    );
-    if (item) this.put(addText(this, x0 + 72, y + 28, describeItem(item), 13, COLORS.text));
     const at = weapon.attack;
     const max = maxRangeOf(state, focus);
     const range = at.minRange === max ? `${max}` : `${at.minRange}–${max}`;
     const bonus = attackBonusOf(state, focus);
-    const wy = y + 76;
-    this.put(addText(this, x0, wy, `Attaque : ${weapon.name}`, 14, COLORS.muted).setOrigin(0, 0.5));
-    this.put(this.add.image(x0 + 250, wy, tex.icon("range")).setDisplaySize(18, 18));
-    this.put(addText(this, x0 + 264, wy, range, 14, COLORS.text, true).setOrigin(0, 0.5));
-    this.put(this.add.image(x0 + 320, wy, tex.icon("damage")).setDisplaySize(20, 20));
+    const wy = y + 30;
+    this.put(this.add.image(x0 + 58, wy, tex.icon("range")).setDisplaySize(16, 16));
+    this.put(addText(this, x0 + 70, wy, range, 13, COLORS.text, true).setOrigin(0, 0.5));
+    this.put(this.add.image(x0 + 122, wy, tex.icon("damage")).setDisplaySize(18, 18));
+    const extras = [
+      at.targeting === "straight" ? "ligne droite" : "",
+      at.spread > 0 ? `dispersion ${at.spread}` : "",
+    ]
+      .filter(Boolean)
+      .join(" · ");
     this.put(
       addText(
         this,
-        x0 + 334,
+        x0 + 134,
         wy,
         `${at.damage.map((d) => d.amount).join("/")}${bonus > 0 ? ` (+${bonus})` : ""}`,
-        14,
+        13,
         bonus > 0 ? "#86efac" : COLORS.text,
         true,
       ).setOrigin(0, 0.5),
     );
+    if (extras) {
+      this.put(addText(this, x0 + 200, wy, extras, 13, COLORS.muted).setOrigin(0, 0.5));
+    }
+    y += 46;
+
+    row(
+      tex.item(armor?.id ?? "vest"),
+      armor !== undefined,
+      armor ? armor.name : "Sans armure",
+      armor ? "#fde047" : COLORS.muted,
+    );
+    const defense = defenseOf(state, focus);
+    const armorText = armor ? describeItem(armor) : "aucune réduction de dégâts";
+    const abilityDefense = defense - (armor?.kind === "armor" ? armor.defense : 0);
+    this.put(
+      addText(
+        this,
+        x0 + 50,
+        y + 22,
+        abilityDefense > 0 ? `${armorText} · défense totale ${defense}` : armorText,
+        13,
+        COLORS.text,
+      ),
+    );
+    y += 46;
+
+    if (utility) {
+      row(tex.item(utility.id), true, utility.name, "#fde047");
+      this.put(
+        addText(
+          this,
+          x0 + 50,
+          y + 22,
+          `${describeItem(utility)} · 1 PA pour l'utiliser`,
+          13,
+          COLORS.text,
+        ),
+      );
+    }
   }
 
   private drawButtons(focus: Unit | undefined) {

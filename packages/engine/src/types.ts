@@ -1,4 +1,4 @@
-import type { Content, Ruleset } from "@game/content";
+import type { Content, Ruleset, Slot } from "@game/content";
 
 export type PlayerId = 0 | 1;
 
@@ -15,11 +15,14 @@ export interface Unit {
   isLeader: boolean;
   pos: Pos;
   hp: number;
-  /** The single item carried, or null. */
-  itemId: string | null;
+  /** Items carried, one per slot (null: empty). */
+  items: Equipment;
   /** True from the use of its active ability until the start of its owner's next turn. */
   abilityActive: boolean;
 }
+
+/** Item id in each equipment slot. */
+export type Equipment = Record<Slot, string | null>;
 
 export interface Obstacle {
   id: string;
@@ -102,8 +105,11 @@ export type Action =
   | { type: "draftPick"; player: PlayerId; kind: CardKind; id: string }
   /** Gives a drafted class card to a troop. `classId: null` puts the troop back to the default class. */
   | { type: "assignClass"; player: PlayerId; unitId: string; classId: string | null }
-  /** Gives a drafted item card to a unit, which starts the game carrying it. `null` removes it. */
-  | { type: "assignItem"; player: PlayerId; unitId: string; itemId: string | null }
+  /**
+   * Puts a drafted item card in a slot of a unit, which starts the game carrying it. The item must
+   * belong in that slot. `itemId: null` empties the slot.
+   */
+  | { type: "assignItem"; player: PlayerId; unitId: string; slot: Slot; itemId: string | null }
   | { type: "confirmCustomization"; player: PlayerId }
   | { type: "move"; player: PlayerId; unitId: string; to: Pos }
   | { type: "attack"; player: PlayerId; unitId: string; target: Pos }
@@ -134,7 +140,8 @@ export type GameEvent =
   | { type: "healed"; unitId: string; amount: number }
   | { type: "abilityUsed"; unitId: string }
   | { type: "attacked"; unitId: string; target: Pos; hits: Hit[] }
-  | { type: "unitKilled"; unitId: string; droppedItemId: string | null }
+  /** The unit's items fall on its cell, in slot order. */
+  | { type: "unitKilled"; unitId: string; droppedItemIds: string[] }
   | { type: "obstacleDestroyed"; obstacleId: string }
   | { type: "turnEnded"; player: PlayerId }
   | { type: "phaseChanged"; phase: Phase }

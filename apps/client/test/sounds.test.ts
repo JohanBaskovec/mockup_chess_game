@@ -31,9 +31,12 @@ describe("sound choice", () => {
       if (item.kind === "weapon")
         expect(RECIPES).toHaveProperty(weaponSound(defaultContent, item.id));
     }
-    const content = structuredClone(defaultContent);
-    const shotgun = content.items.shotgun;
-    if (shotgun) content.items.blunderbuss = { ...shotgun, id: "blunderbuss" };
+    const shotgun = defaultContent.items.shotgun;
+    if (!shotgun) throw new Error("shotgun missing");
+    const content = {
+      ...defaultContent,
+      items: { ...defaultContent.items, blunderbuss: { ...shotgun, id: "blunderbuss" } },
+    };
     expect(weaponSound(content, "blunderbuss")).toBe("shotgun");
     expect(weaponSound(content, "unknown")).toBe("rifle");
   });

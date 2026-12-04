@@ -161,18 +161,22 @@ describe("attacks", () => {
     expect(hit("fists", "armored")).toBe(1);
   });
 
-  it("kills units, dropping their item where they died, and destroys obstacles", () => {
+  it("kills units, dropping their items where they died, and destroys obstacles", () => {
     const s = sandbox({
       units: [
         { id: "a", owner: 0, pos: { x: 2, y: 2 }, itemId: "sniper" },
-        { id: "b", owner: 1, pos: { x: 2, y: 5 }, hp: 3, itemId: "smg" },
+        { id: "b", owner: 1, pos: { x: 2, y: 5 }, hp: 3, items: { weapon: "smg", armor: "vest" } },
       ],
       items: [{ itemId: "vest", pos: { x: 2, y: 5 } }],
     });
     const { state, events } = applyActionWithEvents(s, attack("a", 2, 5));
     expect(state.units.find((u) => u.id === "b")).toBeUndefined();
-    expect(state.groundItems.map((g) => g.itemId)).toEqual(["vest", "smg"]);
-    expect(events).toContainEqual({ type: "unitKilled", unitId: "b", droppedItemId: "smg" });
+    expect(state.groundItems.map((g) => g.itemId)).toEqual(["vest", "smg", "vest"]);
+    expect(events).toContainEqual({
+      type: "unitKilled",
+      unitId: "b",
+      droppedItemIds: ["smg", "vest"],
+    });
 
     const wall = sandbox({
       units: [{ id: "a", owner: 0, pos: { x: 2, y: 2 }, itemId: "sniper" }],

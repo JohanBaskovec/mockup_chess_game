@@ -85,6 +85,9 @@ importers:
 
   packages/protocol:
     dependencies:
+      '@game/content':
+        specifier: workspace:*
+        version: link:../content
       '@game/engine':
         specifier: workspace:*
         version: link:../engine

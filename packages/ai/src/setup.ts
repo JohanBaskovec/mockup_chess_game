@@ -9,6 +9,7 @@ import {
   type PlayerId,
   remainingClassCards,
   remainingItemCards,
+  slotOfItem,
 } from "@game/engine";
 import { classValue, itemValue, mobility, weaponPower } from "./values";
 
@@ -86,10 +87,11 @@ export function planCustomization(
     .sort((a, b) => itemValue(s.content.items[b]) - itemValue(s.content.items[a]));
   for (const itemId of itemCards) {
     const item = s.content.items[itemId];
+    const slot = slotOfItem(s, itemId);
     let target: string | undefined;
     let bestScore = Number.NEGATIVE_INFINITY;
     for (const u of s.units) {
-      if (u.owner !== player || u.itemId !== null || !canTakeItem(s, u)) continue;
+      if (u.owner !== player || u.items[slot] !== null || !canTakeItem(s, u)) continue;
       const unitClass = getClass(s, u.classId);
       let score = itemValue(item);
       if (item?.kind === "weapon") {
@@ -109,7 +111,7 @@ export function planCustomization(
         target = u.id;
       }
     }
-    if (target) apply({ type: "assignItem", player, unitId: target, itemId });
+    if (target) apply({ type: "assignItem", player, unitId: target, slot, itemId });
   }
 
   if (!s.customizationReady[player]) apply({ type: "confirmCustomization", player });

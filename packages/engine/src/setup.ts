@@ -128,7 +128,7 @@ function createUnits(owner: PlayerId, content: Content, ruleset: Ruleset): Unit[
       isLeader,
       pos: { x, y: homeRow(owner, height) },
       hp: unitClass.maxHp,
-      itemId: null,
+      items: { weapon: null, armor: null, utility: null },
       abilityActive: false,
     });
   }

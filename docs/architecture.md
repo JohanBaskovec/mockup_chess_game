@@ -126,7 +126,9 @@ Coordonnées : `x` de 0 à `largeur - 1` (colonnes), `y` de 0 à `hauteur - 1` (
     joueur restent cachés à l'adversaire et aux spectateurs (seul l'état « prêt » est diffusé), puis
     la partie complète est envoyée à tous quand les deux ont validé.
 - Messages (`packages/protocol`, validés avec Zod) :
-  - client → serveur : `hello {version, token}`, `action {action}` ;
+  - client → serveur : `hello {version, token}`, `action {action}` ; un client d'une autre version
+    (`PROTOCOL_VERSION`, actuellement 2) est refusé. Une partie enregistrée qui ne se rejoue plus
+    avec les règles actuelles est supprimée au chargement ;
   - serveur → client : `welcome` (siège, graine, actions visibles, présence), `action`, `sync`,
     `presence`, `ready`, `error`.
 - Parties privées par code ou lien (`/?game=CODE`). Plus tard : file d'attente (un Durable Object
@@ -218,6 +220,9 @@ Coordonnées : `x` de 0 à `largeur - 1` (colonnes), `y` de 0 à `hauteur - 1` (
   une nouvelle arme ou un nouvel obstacle a donc un son sans code. Le bouton en haut à droite coupe le
   son (choix gardé dans le `localStorage`). Le système audio de Phaser est désactivé. De vrais
   enregistrements pourront remplacer les sons synthétisés sous les mêmes clés.
+- **Équipement** : `Unit.items` a un emplacement par type (`weapon`, `armor`, `utility`, liste
+  `SLOTS` et fonction `itemSlot` dans `packages/content`). Sur le plateau, chaque emplacement occupé a
+  son badge (arme en haut à droite, armure en bas à gauche, objet utilisable en bas à droite).
 - En développement (`pnpm dev`), `window.__debug` donne accès à la partie (`session()`) et au jeu
   Phaser, pour préparer des situations de test depuis la console.
 - Le client garde sa partie dans une `Session` (`apps/client/src/session.ts`) : `LocalSession` (deux

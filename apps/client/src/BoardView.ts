@@ -1,3 +1,4 @@
+import { itemSlot, SLOTS, type Slot } from "@game/content";
 import type { AttackOption, GameEvent, GameState, PlayerId, Pos } from "@game/engine";
 import { leaderStart, weaponOf } from "@game/engine";
 import type * as Phaser from "phaser";
@@ -18,15 +19,27 @@ interface UnitView {
   root: Phaser.GameObjects.Container;
   sprite: Phaser.GameObjects.Image;
   hpFill: Phaser.GameObjects.Rectangle;
-  badge: Phaser.GameObjects.Container;
-  badgeIcon: Phaser.GameObjects.Image;
+  /** One badge per equipment slot, shown when the slot holds an item. */
+  badges: Record<Slot, Badge>;
   /** Shown while the unit's active ability is in effect. */
   fortified: Phaser.GameObjects.Image;
   selection: Phaser.GameObjects.Arc;
   textureKey: string;
-  itemId: string | null;
   hp: number;
 }
+
+interface Badge {
+  root: Phaser.GameObjects.Container;
+  icon: Phaser.GameObjects.Image;
+  itemId: string | null;
+}
+
+/** Where each slot's badge sits on a unit, as a fraction of the cell, and its size. */
+const BADGE_LAYOUT: Record<Slot, { x: number; y: number; r: number }> = {
+  weapon: { x: 0.3, y: -0.3, r: 0.18 },
+  armor: { x: -0.32, y: 0.16, r: 0.15 },
+  utility: { x: 0.32, y: 0.16, r: 0.15 },
+};
 
 interface ObstacleView {
   root: Phaser.GameObjects.Container;
@@ -276,15 +289,18 @@ export class BoardView {
         const hpFill = this.scene.add
           .rectangle(-barW / 2, c * 0.42, barW, 5, hpColor(u.hp / maxHp))
           .setOrigin(0, 0.5);
-        const badgeBg = this.scene.add
-          .circle(0, 0, c * 0.18, COLORS.itemBg, 1)
-          .setStrokeStyle(2, COLORS.itemBorder, 1);
-        const badgeIcon = this.scene.add
-          .image(0, 0, "__DEFAULT")
-          .setDisplaySize(c * 0.28, c * 0.28);
-        const badge = this.scene.add
-          .container(c * 0.3, -c * 0.3, [badgeBg, badgeIcon])
-          .setVisible(false);
+        const badges = {} as Record<Slot, Badge>;
+        for (const slot of SLOTS) {
+          const { x, y, r } = BADGE_LAYOUT[slot];
+          const bg = this.scene.add
+            .circle(0, 0, c * r, COLORS.itemBg, 1)
+            .setStrokeStyle(2, COLORS.itemBorder, 1);
+          const icon = this.scene.add
+            .image(0, 0, "__DEFAULT")
+            .setDisplaySize(c * r * 1.55, c * r * 1.55);
+          const badgeRoot = this.scene.add.container(c * x, c * y, [bg, icon]).setVisible(false);
+          badges[slot] = { root: badgeRoot, icon, itemId: null };
+        }
         const fortified = this.scene.add
           .image(-c * 0.3, -c * 0.3, tex.icon("fortified"))
           .setDisplaySize(c * 0.3, c * 0.3)
@@ -294,7 +310,7 @@ export class BoardView {
           sprite,
           hpBg,
           hpFill,
-          badge,
+          ...SLOTS.map((slot) => badges[slot].root),
           fortified,
         ]);
         this.unitLayer.add(root);
@@ -302,12 +318,10 @@ export class BoardView {
           root,
           sprite,
           hpFill,
-          badge,
-          badgeIcon,
+          badges,
           fortified,
           selection,
           textureKey,
-          itemId: null,
           hp: u.hp,
         };
         this.units.set(u.id, view);
@@ -317,11 +331,14 @@ export class BoardView {
         view.sprite.setTexture(textureKey).setDisplaySize(c * 0.9, c * 0.9);
         view.textureKey = textureKey;
       }
-      if (view.itemId !== u.itemId) {
-        view.itemId = u.itemId;
-        view.badge.setVisible(u.itemId !== null);
-        if (u.itemId)
-          view.badgeIcon.setTexture(tex.item(u.itemId)).setDisplaySize(c * 0.28, c * 0.28);
+      for (const slot of SLOTS) {
+        const badge = view.badges[slot];
+        const itemId = u.items[slot];
+        if (badge.itemId === itemId) continue;
+        badge.itemId = itemId;
+        badge.root.setVisible(itemId !== null);
+        const size = c * BADGE_LAYOUT[slot].r * 1.55;
+        if (itemId) badge.icon.setTexture(tex.item(itemId)).setDisplaySize(size, size);
       }
       view.fortified.setVisible(u.abilityActive);
       this.updateBar(view.hpFill, view.hp, u.hp, maxHp, c * 0.62);
@@ -490,8 +507,9 @@ export class BoardView {
       "#fde047",
       18,
     );
+    const item = before.content.items[itemId];
     this.scene.tweens.add({
-      targets: view.badge,
+      targets: view.badges[item ? itemSlot(item) : "weapon"].root,
       scale: { from: 1.8, to: 1 },
       duration: 350,
       ease: "Back.easeOut",

@@ -25,7 +25,7 @@ export function autoAssign(session: Session, player: PlayerId) {
         (a.type === "assignClass" &&
           a.classId !== null &&
           unitOf(a.unitId)?.classId === session.state.ruleset.rules.defaultClassId) ||
-        (a.type === "assignItem" && a.itemId !== null && unitOf(a.unitId)?.itemId === null),
+        (a.type === "assignItem" && a.itemId !== null && unitOf(a.unitId)?.items[a.slot] === null),
     );
     const choice = random(options);
     if (!choice) return;

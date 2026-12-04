@@ -67,6 +67,7 @@
     "unarmedWeaponId": "fists",
     "leaderCanTakeClass": false,
     "leaderCanTakeItem": true,
+    "pickUp": "onePerSlot",
     "actionPointsPerTurn": 3,
     "firstTurnActionPoints": 2,
     "friendlyFire": false,

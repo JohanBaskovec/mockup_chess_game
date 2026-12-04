@@ -156,7 +156,7 @@ export const RulesetSchema = z.object({
   draft: z.object({
     /** Class cards each player must pick. */
     classCardsPerPlayer: z.number().int().min(0),
-    /** Item (weapon) cards each player must pick. */
+    /** Item cards (weapons, armors) each player must pick. */
     itemCardsPerPlayer: z.number().int().min(0),
     /** `snake`: P1, P2, P2, P1, P1, P2… `alternate`: P1, P2, P1, P2… */
     pickOrder: z.enum(["snake", "alternate"]),
@@ -174,6 +174,11 @@ export const RulesetSchema = z.object({
     leaderCanTakeClass: z.boolean(),
     /** Whether the leader can be given a drafted item card. */
     leaderCanTakeItem: z.boolean(),
+    /**
+     * Items picked up when a unit stops on a cell holding several: `onePerSlot` takes the most
+     * recently dropped item of each slot (weapon, armor, utility); `topItem` only the last dropped.
+     */
+    pickUp: z.enum(["onePerSlot", "topItem"]),
     /** Action points per turn. Moving, attacking and using an item cost 1. */
     actionPointsPerTurn: z.number().int().min(1),
     /** Action points of the very first turn of the game (compensates the first-move advantage). */
@@ -198,6 +203,15 @@ export type UnitClass = z.infer<typeof UnitClassSchema>;
 export type DamageStep = z.infer<typeof DamageStepSchema>;
 export type Attack = z.infer<typeof AttackSchema>;
 export type Item = z.infer<typeof ItemSchema>;
+
+/** Equipment slots of a unit: each holds at most one item of its kind. */
+export const SLOTS = ["weapon", "armor", "utility"] as const;
+export type Slot = (typeof SLOTS)[number];
+
+/** The slot an item goes in: weapons and armors in theirs, consumables in the utility slot. */
+export function itemSlot(item: Item): Slot {
+  return item.kind === "consumable" ? "utility" : item.kind;
+}
 export type Weapon = Extract<Item, { kind: "weapon" }>;
 export type Armor = Extract<Item, { kind: "armor" }>;
 export type Consumable = Extract<Item, { kind: "consumable" }>;

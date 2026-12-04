@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { applyAction, createGame, type GameState, getLegalActions, getMoveTargets } from "../src";
+import {
+  applyAction,
+  applyActionWithEvents,
+  createGame,
+  type GameState,
+  getLegalActions,
+  getMoveTargets,
+} from "../src";
 import { emptyRuleset, sandbox, sortPos, unit } from "./helpers";
 
 describe("movement", () => {
@@ -136,17 +143,17 @@ describe("items", () => {
       items: [{ itemId: "shotgun", pos: { x: 4, y: 3 } }],
     });
     s = applyAction(s, { type: "move", player: 0, unitId: "a", to: { x: 4, y: 3 } });
-    expect(unit(s, "a").itemId).toBe("shotgun");
+    expect(unit(s, "a").items.weapon).toBe("shotgun");
     expect(s.groundItems).toHaveLength(0);
   });
 
-  it("swaps the carried item, leaving the old one on the cell", () => {
+  it("swaps the item of the same slot, leaving the old one on the cell", () => {
     let s = sandbox({
       units: [{ id: "a", owner: 0, pos: { x: 3, y: 3 }, itemId: "smg" }],
       items: [{ itemId: "sniper", pos: { x: 4, y: 3 } }],
     });
     s = applyAction(s, { type: "move", player: 0, unitId: "a", to: { x: 4, y: 3 } });
-    expect(unit(s, "a").itemId).toBe("sniper");
+    expect(unit(s, "a").items.weapon).toBe("sniper");
     expect(s.groundItems.map((g) => [g.itemId, g.pos])).toEqual([["smg", { x: 4, y: 3 }]]);
   });
 
@@ -156,19 +163,73 @@ describe("items", () => {
       items: [{ itemId: "shotgun", pos: { x: 4, y: 3 } }],
     });
     s = applyAction(s, { type: "move", player: 0, unitId: "a", to: { x: 5, y: 3 } });
-    expect(unit(s, "a").itemId).toBeNull();
+    expect(unit(s, "a").items.weapon).toBeNull();
     expect(s.groundItems).toHaveLength(1);
   });
 
-  it("uses a medkit immediately, capped at max HP, keeping the carried item", () => {
+  it("uses a medkit immediately, capped at max HP, keeping the carried items", () => {
     let s = sandbox({
       units: [{ id: "a", owner: 0, pos: { x: 3, y: 3 }, hp: 4, itemId: "rifle" }],
       items: [{ itemId: "medkit", pos: { x: 4, y: 3 } }],
     });
     s = applyAction(s, { type: "move", player: 0, unitId: "a", to: { x: 4, y: 3 } });
     expect(unit(s, "a").hp).toBe(6);
-    expect(unit(s, "a").itemId).toBe("rifle");
+    expect(unit(s, "a").items).toEqual({ weapon: "rifle", armor: null, utility: null });
     expect(s.groundItems).toHaveLength(0);
+  });
+
+  it("puts weapons and armors in their own slots", () => {
+    let s = sandbox({
+      units: [{ id: "a", owner: 0, pos: { x: 3, y: 3 }, itemId: "smg" }],
+      items: [
+        { itemId: "vest", pos: { x: 4, y: 3 } },
+        { itemId: "rifle", pos: { x: 4, y: 4 } },
+      ],
+    });
+    s = applyAction(s, { type: "move", player: 0, unitId: "a", to: { x: 4, y: 3 } });
+    expect(unit(s, "a").items).toEqual({ weapon: "smg", armor: "vest", utility: null });
+    expect(s.groundItems.map((g) => g.itemId)).toEqual(["rifle"]);
+    s = applyAction(s, { type: "endTurn", player: 0 });
+    s = applyAction(s, { type: "endTurn", player: 1 });
+    s = applyAction(s, { type: "move", player: 0, unitId: "a", to: { x: 4, y: 4 } });
+    expect(unit(s, "a").items).toEqual({ weapon: "rifle", armor: "vest", utility: null });
+    expect(s.groundItems.map((g) => [g.itemId, g.pos])).toEqual([["smg", { x: 4, y: 4 }]]);
+  });
+
+  it("picks up one item per slot from a pile, the last dropped first", () => {
+    const pile = [
+      { itemId: "shotgun", pos: { x: 4, y: 3 } },
+      { itemId: "vest", pos: { x: 4, y: 3 } },
+      { itemId: "sniper", pos: { x: 4, y: 3 } },
+      { itemId: "heavy-armor", pos: { x: 4, y: 3 } },
+    ];
+    let s = sandbox({
+      units: [{ id: "a", owner: 0, pos: { x: 3, y: 3 }, itemId: "smg" }],
+      items: pile,
+    });
+    const { state, events } = applyActionWithEvents(s, {
+      type: "move",
+      player: 0,
+      unitId: "a",
+      to: { x: 4, y: 3 },
+    });
+    s = state;
+    expect(unit(s, "a").items).toEqual({ weapon: "sniper", armor: "heavy-armor", utility: null });
+    expect(s.groundItems.map((g) => g.itemId)).toEqual(["shotgun", "vest", "smg"]);
+    expect(events.filter((e) => e.type === "pickedUp")).toEqual([
+      { type: "pickedUp", unitId: "a", itemId: "heavy-armor", dropped: null },
+      { type: "pickedUp", unitId: "a", itemId: "sniper", dropped: "smg" },
+    ]);
+
+    // With the `topItem` rule, only the last dropped item is taken.
+    let top = sandbox({
+      units: [{ id: "a", owner: 0, pos: { x: 3, y: 3 } }],
+      items: pile,
+      rules: { pickUp: "topItem" },
+    });
+    top = applyAction(top, { type: "move", player: 0, unitId: "a", to: { x: 4, y: 3 } });
+    expect(unit(top, "a").items).toEqual({ weapon: null, armor: "heavy-armor", utility: null });
+    expect(top.groundItems).toHaveLength(3);
   });
 
   it("can carry a consumable and use it later when configured", () => {
@@ -186,9 +247,9 @@ describe("items", () => {
       },
     };
     s = applyAction(s, { type: "move", player: 0, unitId: "a", to: { x: 4, y: 3 } });
-    expect(unit(s, "a")).toMatchObject({ hp: 2, itemId: "medkit" });
+    expect(unit(s, "a")).toMatchObject({ hp: 2, items: { utility: "medkit" } });
     s = applyAction(s, { type: "useItem", player: 0, unitId: "a" });
-    expect(unit(s, "a")).toMatchObject({ hp: 6, itemId: null });
+    expect(unit(s, "a")).toMatchObject({ hp: 6, items: { utility: null } });
     expect(s.turn.actionPoints).toBe(1);
   });
 });

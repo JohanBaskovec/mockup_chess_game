@@ -26,7 +26,14 @@ export class GameRoom extends DurableObject<Env> {
     super(ctx, env);
     ctx.blockConcurrencyWhile(async () => {
       const data = await ctx.storage.get<RoomData>("room");
-      if (data) this.room = new Room(data);
+      if (!data) return;
+      try {
+        this.room = new Room(data);
+      } catch (e) {
+        // Saved with rules or actions this version no longer accepts: the game is gone.
+        console.warn(`Dropping room ${data.code}: ${String(e)}`);
+        await ctx.storage.deleteAll();
+      }
     });
   }
 

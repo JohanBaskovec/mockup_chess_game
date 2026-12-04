@@ -166,23 +166,109 @@ describe("customization", () => {
   it("gives drafted weapons to units, including the leader", () => {
     let s = fullDraft();
     expect(s.draft.hands[0].items).toEqual(["shotgun", "shotgun", "shotgun", "sniper"]);
-    s = applyAction(s, { type: "assignItem", player: 0, unitId: "p0-5", itemId: "sniper" });
-    expect(unit(s, "p0-5").itemId).toBe("sniper");
+    s = applyAction(s, {
+      type: "assignItem",
+      player: 0,
+      unitId: "p0-5",
+      slot: "weapon",
+      itemId: "sniper",
+    });
+    expect(unit(s, "p0-5").items.weapon).toBe("sniper");
     expect(remainingItemCards(s, 0)).toEqual({ shotgun: 3, sniper: 0 });
     expect(() =>
-      applyAction(s, { type: "assignItem", player: 0, unitId: "p0-1", itemId: "sniper" }),
+      applyAction(s, {
+        type: "assignItem",
+        player: 0,
+        unitId: "p0-1",
+        slot: "weapon",
+        itemId: "sniper",
+      }),
     ).toThrow(/left to assign/);
     expect(() =>
-      applyAction(s, { type: "assignItem", player: 0, unitId: "p0-1", itemId: "rifle" }),
+      applyAction(s, {
+        type: "assignItem",
+        player: 0,
+        unitId: "p0-1",
+        slot: "weapon",
+        itemId: "rifle",
+      }),
     ).toThrow(/left to assign/);
     // Moving the card to another unit: remove it first, then give it.
-    s = applyAction(s, { type: "assignItem", player: 0, unitId: "p0-5", itemId: null });
-    s = applyAction(s, { type: "assignItem", player: 0, unitId: "p0-1", itemId: "sniper" });
-    expect(unit(s, "p0-5").itemId).toBeNull();
-    expect(unit(s, "p0-1").itemId).toBe("sniper");
+    s = applyAction(s, {
+      type: "assignItem",
+      player: 0,
+      unitId: "p0-5",
+      slot: "weapon",
+      itemId: null,
+    });
+    s = applyAction(s, {
+      type: "assignItem",
+      player: 0,
+      unitId: "p0-1",
+      slot: "weapon",
+      itemId: "sniper",
+    });
+    expect(unit(s, "p0-5").items.weapon).toBeNull();
+    expect(unit(s, "p0-1").items.weapon).toBe("sniper");
     // Swapping a unit's card for another one returns the first card to the hand.
-    s = applyAction(s, { type: "assignItem", player: 0, unitId: "p0-1", itemId: "shotgun" });
+    s = applyAction(s, {
+      type: "assignItem",
+      player: 0,
+      unitId: "p0-1",
+      slot: "weapon",
+      itemId: "shotgun",
+    });
     expect(remainingItemCards(s, 0)).toEqual({ shotgun: 2, sniper: 1 });
+  });
+
+  it("puts each item card in its own slot: a unit can start with a weapon and an armor", () => {
+    const base = fullDraft();
+    const [h0, h1] = base.draft.hands;
+    let s: GameState = {
+      ...base,
+      draft: { ...base.draft, hands: [{ ...h0, items: [...h0.items, "vest"] }, h1] },
+    };
+    s = applyAction(s, {
+      type: "assignItem",
+      player: 0,
+      unitId: "p0-1",
+      slot: "weapon",
+      itemId: "sniper",
+    });
+    s = applyAction(s, {
+      type: "assignItem",
+      player: 0,
+      unitId: "p0-1",
+      slot: "armor",
+      itemId: "vest",
+    });
+    expect(unit(s, "p0-1").items).toEqual({ weapon: "sniper", armor: "vest", utility: null });
+    expect(remainingItemCards(s, 0)).toEqual({ shotgun: 3, sniper: 0, vest: 0 });
+    expect(() =>
+      applyAction(s, {
+        type: "assignItem",
+        player: 0,
+        unitId: "p0-2",
+        slot: "armor",
+        itemId: "shotgun",
+      }),
+    ).toThrow(/does not go in the armor slot/);
+    expect(getLegalActions(s, 0)).toContainEqual({
+      type: "assignItem",
+      player: 0,
+      unitId: "p0-1",
+      slot: "armor",
+      itemId: null,
+    });
+    s = applyAction(s, {
+      type: "assignItem",
+      player: 0,
+      unitId: "p0-1",
+      slot: "armor",
+      itemId: null,
+    });
+    expect(unit(s, "p0-1").items).toEqual({ weapon: "sniper", armor: null, utility: null });
+    expect(remainingItemCards(s, 0).vest).toBe(1);
   });
 
   it("can forbid giving items to the leader", () => {
@@ -195,7 +281,13 @@ describe("customization", () => {
       },
     };
     expect(() =>
-      applyAction(s, { type: "assignItem", player: 0, unitId: "p0-5", itemId: "sniper" }),
+      applyAction(s, {
+        type: "assignItem",
+        player: 0,
+        unitId: "p0-5",
+        slot: "weapon",
+        itemId: "sniper",
+      }),
     ).toThrow(/cannot take/);
     expect(getLegalActions(s, 0).some((a) => a.type === "assignItem" && a.unitId === "p0-5")).toBe(
       false,
@@ -209,7 +301,13 @@ describe("customization", () => {
     s = applyAction(s, { type: "assignClass", player: 0, unitId: "p0-0", classId: cls });
     expect(s.customizationReady[0]).toBe(false);
     s = applyAction(s, { type: "confirmCustomization", player: 0 });
-    s = applyAction(s, { type: "assignItem", player: 0, unitId: "p0-0", itemId: "shotgun" });
+    s = applyAction(s, {
+      type: "assignItem",
+      player: 0,
+      unitId: "p0-0",
+      slot: "weapon",
+      itemId: "shotgun",
+    });
     expect(s.customizationReady[0]).toBe(false);
     s = applyAction(s, { type: "confirmCustomization", player: 1 });
     expect(s.phase).toBe("customization");

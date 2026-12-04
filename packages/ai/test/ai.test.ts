@@ -37,7 +37,7 @@ describe("AI setup phases", () => {
     expect(s.customizationReady[0]).toBe(true);
     // Every drafted card was given to a unit.
     const mine = s.units.filter((u) => u.owner === 0);
-    expect(mine.filter((u) => u.itemId !== null)).toHaveLength(4);
+    expect(mine.filter((u) => u.items.weapon !== null)).toHaveLength(4);
     expect(mine.filter((u) => u.classId !== "trooper" && !u.isLeader)).toHaveLength(6);
     expect(chooseActions(s, 0)).toEqual([]);
     s = play(s, 1);
