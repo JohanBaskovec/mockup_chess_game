@@ -108,9 +108,17 @@ aucune n'est codée en dur.
 | Leader       | Inspiration    | Les alliés adjacents infligent +1 dégât                                         |
 | Éclaireur    | Sprint         | Peut se déplacer deux fois par tour                                             |
 | Lourd        | Blindage       | Subit 1 dégât de moins (s'ajoute à l'armure)                                    |
-| Parachutiste | Assaut aérien  | +2 dégâts s'il s'est déplacé plus tôt dans le tour                              |
+| Parachutiste | Assaut aérien  | +1 dégât s'il s'est déplacé plus tôt dans le tour                               |
 | Ranger       | Tireur d'élite | +1 de portée maximale avec une arme (pas à mains nues)                          |
 | Assaut       | Brèche         | +3 dégâts contre les obstacles                                                  |
+
+Premier équilibrage (décembre 2026, mesuré avec `pnpm balance` sur des drafts aléatoires) :
+
+- **Lourd** : se déplace d'une case dans toutes les directions, ou de deux en ligne droite (avant :
+  une case en ligne droite seulement ; il était trop lent pour peser sur la partie).
+- **Parachutiste** : bonus après déplacement ramené de +2 à +1 dégât.
+- **Assaut** : 8 PV (au lieu de 7) ; sa charge va jusqu'à 3 cases tout droit **ou en diagonale**
+  vers l'avant (avant : 4 cases tout droit), une case dans les autres directions.
 
 Les bonus de dégâts ne s'appliquent que si l'attaque fait au moins 1 dégât de base. Au-delà de la portée
 normale d'une arme (bonus de portée), les dégâts sont ceux de la dernière tranche de distance.
@@ -145,8 +153,14 @@ Exemples d'armes (valeurs provisoires dans `packages/content/data/items.json`) :
 | ------------- | -------------------------------------------------------------------------------------------------------------------------- |
 | Mains nues    | Corps à corps (case adjacente), faibles dégâts. **Toute unité sans arme peut attaquer ainsi.**                             |
 | Fusil à pompe | Énormes dégâts au corps à corps, moins à distance, **dispersion importante** (touche aussi les cases voisines de la cible) |
-| Sniper        | Tire de **très loin**, beaucoup de dégâts, **uniquement en ligne droite**                                                  |
+| Sniper        | Tire de **loin** (2 à 8 cases), plus fort de loin (4) que de près (3), **uniquement en ligne droite**, jamais à bout portant |
 | Mitraillette  | Portée moyenne, dégâts moyens ❓                                                                                           |
+
+Premier équilibrage (décembre 2026) : le sniper était de loin la meilleure carte (+9 points de chances
+de victoire par copie). Sa portée passe de 20 (tout le plateau) à 8 cases et ses dégâts de 6 à 4,
+et 3 seulement jusqu'à 3 cases. Le fusil à pompe fait 2 dégâts à 3 cases (au lieu de 1). Après ces
+changements, aucune classe ni arme ne s'écarte significativement de la moyenne (toutes entre −1,4 et
++1,7 point, sur 1000 parties).
 
 ## Combat
 
