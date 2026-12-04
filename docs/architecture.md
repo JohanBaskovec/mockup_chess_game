@@ -104,7 +104,17 @@ Coordonnées : `x` de 0 à `largeur - 1` (colonnes), `y` de 0 à `hauteur - 1` (
   dépendre du survol de la souris. Cibles tactiles suffisamment grandes. Plateau 11 × 11 à gauche et panneau
   d'informations à droite en mode paysage (❓ gestion du portrait : plateau en haut et panneau en
   dessous, ou message « tournez l'écran »).
-- PWA (installable) envisageable plus tard. Un portage vers les stores via Capacitor reste possible.
+- **Plein écran et installation** :
+  - Le bouton en haut à droite, à côté de celui du son (`CornerButtonsScene`), passe en plein écran avec
+    l'API Fullscreen et, sur Android, bloque l'écran en paysage. Il n'apparaît que si le navigateur le
+    permet : Safari sur iPhone ne le permet pas.
+  - Le jeu est une **PWA installable** (`apps/client/public/manifest.webmanifest`, `display:
+    fullscreen`, orientation paysage) : « Ajouter à l'écran d'accueil » crée une icône qui l'ouvre sans
+    barre d'adresse, iPhone compris (balises `apple-mobile-web-app-*` dans `index.html`). Pas encore de
+    service worker : il faut une connexion pour charger le jeu.
+  - Icônes : source `apps/client/public/icons/icon.svg` ; après une modification, régénérer les PNG
+    avec `node scripts/icons.mjs` depuis `apps/client` (nécessite Playwright).
+- Un portage vers les stores via Capacitor reste possible.
 
 ## Serveur (`apps/server`)
 
@@ -205,7 +215,7 @@ Coordonnées : `x` de 0 à `largeur - 1` (colonnes), `y` de 0 à `hauteur - 1` (
    3b. ✅ **Points d'action, armes dans le draft, plateau 11 × 11, une capacité par classe.**
 4. ✅ **IA** (recherche en faisceau par tour + anticipation de la réponse), trois niveaux.
 5. ✅ **Multijoueur en ligne** (Durable Objects), parties privées par code ou lien.
-6. Finitions : ✅ animations, ✅ sons (synthétisés), musique, PWA, matchmaking.
+6. Finitions : ✅ animations, ✅ sons (synthétisés), musique, ✅ PWA installable (hors ligne : à faire), ✅ plein écran, matchmaking.
 
 ## État actuel
 

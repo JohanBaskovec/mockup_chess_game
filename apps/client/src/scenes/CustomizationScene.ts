@@ -208,7 +208,8 @@ export class CustomizationScene extends Phaser.Scene {
         x0,
         BOARD_Y,
         `${playerName(player)} : personnalise ton escouade`,
-        22,
+        // Small enough to leave room for the corner buttons (CornerButtonsScene).
+        20,
         COLORS.playerText[player],
         true,
       ),

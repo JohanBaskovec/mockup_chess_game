@@ -176,6 +176,8 @@ export const ICONS: Record<string, string> = {
   boltEmpty: `<polygon points="58,4 18,56 46,56 38,96 82,40 54,40 64,4" fill="#334155" stroke="#64748b" stroke-width="5" stroke-linejoin="round"/>`,
   sound: `<path d="M12 36 H32 L56 14 V86 L32 64 H12 Z" fill="#e2e8f0" stroke="#334155" stroke-width="5" stroke-linejoin="round"/><path d="M68 34 Q78 50 68 66 M78 24 Q94 50 78 76" fill="none" stroke="#e2e8f0" stroke-width="7" stroke-linecap="round"/>`,
   soundOff: `<path d="M12 36 H32 L56 14 V86 L32 64 H12 Z" fill="#94a3b8" stroke="#334155" stroke-width="5" stroke-linejoin="round"/><path d="M68 36 L92 64 M92 36 L68 64" fill="none" stroke="#f87171" stroke-width="8" stroke-linecap="round"/>`,
+  fullscreen: `<g fill="none" stroke="#e2e8f0" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"><polyline points="14,38 14,14 38,14"/><polyline points="62,14 86,14 86,38"/><polyline points="86,62 86,86 62,86"/><polyline points="38,86 14,86 14,62"/></g>`,
+  fullscreenExit: `<g fill="none" stroke="#e2e8f0" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"><polyline points="14,38 38,38 38,14"/><polyline points="62,14 62,38 86,38"/><polyline points="86,62 62,62 62,86"/><polyline points="38,86 38,62 14,62"/></g>`,
   fortified: `<path d="M50 6 L88 20 V48 C88 72 70 88 50 96 C30 88 12 72 12 48 V20 Z" fill="#38bdf8" stroke="#0c4a6e" stroke-width="7"/><path d="M34 50 L46 62 L68 38" fill="none" stroke="#ffffff" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>`,
 };
 

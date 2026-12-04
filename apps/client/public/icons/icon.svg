@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <title>Tactical Chess</title>
+  <rect width="512" height="512" fill="#0f172a"/>
+  <g transform="translate(116 116)">
+    <rect width="280" height="280" rx="14" fill="#475569"/>
+    <g fill="#94a3b8">
+      <rect x="0" y="0" width="70" height="70"/><rect x="140" y="0" width="70" height="70"/>
+      <rect x="70" y="70" width="70" height="70"/><rect x="210" y="70" width="70" height="70"/>
+      <rect x="0" y="140" width="70" height="70"/><rect x="140" y="140" width="70" height="70"/>
+      <rect x="70" y="210" width="70" height="70"/><rect x="210" y="210" width="70" height="70"/>
+    </g>
+    <rect width="280" height="280" rx="14" fill="none" stroke="#1e293b" stroke-width="10"/>
+  </g>
+  <g fill="none" stroke="#facc15" stroke-linecap="round" stroke-width="24">
+    <circle cx="256" cy="256" r="96" stroke="#0f172a" stroke-width="40"/>
+    <circle cx="256" cy="256" r="96"/>
+    <line x1="256" y1="120" x2="256" y2="196"/><line x1="256" y1="316" x2="256" y2="392"/>
+    <line x1="120" y1="256" x2="196" y2="256"/><line x1="316" y1="256" x2="392" y2="256"/>
+  </g>
+  <circle cx="256" cy="256" r="20" fill="#ef4444" stroke="#0f172a" stroke-width="6"/>
+</svg>

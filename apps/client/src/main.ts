@@ -1,12 +1,12 @@
 import * as Phaser from "phaser";
 import { installAudioUnlock, sfx } from "./audio";
 import { BootScene } from "./scenes/BootScene";
+import { CornerButtonsScene } from "./scenes/CornerButtonsScene";
 import { CustomizationScene } from "./scenes/CustomizationScene";
 import { DraftScene } from "./scenes/DraftScene";
 import { GameScene } from "./scenes/GameScene";
 import { LobbyScene } from "./scenes/LobbyScene";
 import { MenuScene } from "./scenes/MenuScene";
-import { SoundToggleScene } from "./scenes/SoundToggleScene";
 import { session } from "./session";
 import { COLORS, GAME_HEIGHT, GAME_WIDTH } from "./theme";
 
@@ -23,7 +23,7 @@ const game = new Phaser.Game({
   input: { activePointers: 2 },
   // Sound effects use their own Web Audio player (src/audio), not Phaser's.
   audio: { noAudio: true },
-  // SoundToggleScene comes last so that it is drawn above every screen.
+  // CornerButtonsScene comes last so that it is drawn above every screen.
   scene: [
     BootScene,
     MenuScene,
@@ -31,7 +31,7 @@ const game = new Phaser.Game({
     DraftScene,
     CustomizationScene,
     GameScene,
-    SoundToggleScene,
+    CornerButtonsScene,
   ],
 });
 
