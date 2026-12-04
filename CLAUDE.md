@@ -73,7 +73,9 @@ Règles configurables : `packages/content/data/ruleset.json`. Valeurs de classes
 pnpm install
 pnpm dev          # client sur http://localhost:5173
 pnpm test         # Vitest (tous les packages)
-pnpm simulate     # auto-parties IA contre IA (équilibrage ; SIM_GAMES, SIM_LEVEL0/1)
+pnpm simulate     # quelques auto-parties IA contre IA (SIM_GAMES, SIM_LEVEL0/1)
+pnpm balance      # équilibrage : milliers de parties en parallèle, rapport dans reports/balance/
+                  # (lent : uniquement quand l'utilisateur le demande ; `pnpm balance --help`)
 pnpm typecheck    # tsc dans chaque package
 pnpm lint         # Biome ; `pnpm format` corrige
 pnpm build        # build du client (apps/client/dist)
@@ -87,3 +89,7 @@ pnpm deploy:preview          # Worker Preview de la branche courante
 Toute binding ou `var` ajoutée dans `wrangler.jsonc` doit aussi être déclarée dans le bloc `previews`.
 
 Avant de commiter : `pnpm lint && pnpm typecheck && pnpm test` doivent passer (c'est ce que vérifie la CI).
+Vérifier le **code de sortie** de ces commandes, pas seulement leur affichage.
+
+Ne **jamais** lancer `pnpm balance` (ni de longues séries `pnpm simulate`) de sa propre initiative, même
+après un changement d'équilibrage : l'utilisateur dit quand les lancer.

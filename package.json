@@ -11,6 +11,7 @@
     "build": "pnpm --filter client build",
     "test": "vitest run",
     "simulate": "vitest run -c packages/ai/vitest.sim.config.ts --silent=false",
+    "balance": "node scripts/balance.mjs",
     "test:watch": "vitest",
     "typecheck": "pnpm -r typecheck",
     "lint": "biome check .",
@@ -22,6 +23,7 @@
   },
   "devDependencies": {
     "@biomejs/biome": "^2.6.10",
+    "esbuild": "^0.28.2",
     "typescript": "^7.0.2",
     "vitest": "^5.1.2",
     "wrangler": "^4.171.0"

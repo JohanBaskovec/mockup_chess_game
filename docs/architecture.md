@@ -159,7 +159,22 @@ Coordonnées : `x` de 0 à `largeur - 1` (colonnes), `y` de 0 à `hauteur - 1` (
   actions une à une avec leurs animations.
 - **Auto-parties** : `pnpm simulate` fait jouer l'IA contre elle-même et affiche victoires par camp, raisons,
   durée des parties et temps de réflexion (`SIM_GAMES`, `SIM_LEVEL0`, `SIM_LEVEL1`, `SIM_MAX_TURNS`).
-  Utile pour équilibrer les données.
+  Vérification rapide sur quelques parties.
+- **Équilibrage à grande échelle** : `pnpm balance` (`scripts/balance.mjs`, code dans
+  `packages/ai/sim/balance/`) joue des milliers de parties IA contre IA en parallèle (un thread par
+  cœur) et écrit un rapport en Markdown dans `reports/balance/` (non versionné), avec les données
+  brutes en JSON. **Lent (environ 1,5 s par partie en `normal` sur 4 cœurs) : ne se lance qu'à la
+  demande**, jamais dans `pnpm test` ni la CI. Options : `--games`, `--levels normal,hard`,
+  `--draft random|ai`, `--workers`, `--max-turns`, `--seed` (`pnpm balance --help`).
+  - `--draft random` (par défaut) : cartes draftées et placées **au hasard**, puis parties jouées par
+    l'IA. On mesure ainsi la valeur des cartes sans le biais des préférences de l'IA.
+  - Le rapport donne : l'avantage du premier joueur (avec intervalle de confiance), les fins et durées
+    de partie, la **valeur de chaque classe et arme** (gain de chances de victoire pour une copie de
+    plus que l'adversaire, par régression linéaire, relatif à la moyenne de son type, avec
+    intervalle de confiance), et des statistiques par classe (survie, éliminations, dégâts), par arme
+    (attaques, dégâts par attaque, éliminations), par armure et par objet ramassé.
+  - Limite : l'IA joue toutes les cartes de la même façon. Une carte peut paraître faible parce que
+    l'IA l'utilise mal.
 - Pistes d'amélioration : approfondissement itératif avec budget de temps, meilleure évaluation (contrôle
   des objets, couverture), IA côté serveur si besoin un jour.
 
